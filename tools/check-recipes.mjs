@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { aisle } from '../js/shared/aisles.js';
 import { parseIngredient, ingredientKey, shoppingList, formatAmount } from '../js/shared/ingredients.js';
+import { backupText, merged, recipesFromBackup } from '../js/shared/backup.js';
 import { recipeFromText } from '../js/shared/recipe-text.js';
 
 test('reads written ingredients', () => {
@@ -165,4 +166,24 @@ test('every file of the app is kept for offline use', () => {
       if (/\.\w+$/.test(file)) assert.ok(shell.includes(`${folder}/${file}`), `${folder}/${file} is not in SHELL`);
     }
   }
+});
+
+test('exports and imports every detail', () => {
+  const full = {
+    id: 'a-1', changed: 5, title: 'Tikka', source: { name: 'HelloFresh', url: 'https://example.com/' }, serves: 2,
+    parts: [{ name: 'Sauce', items: [parseIngredient('150g natural yoghurt, chilled'), parseIngredient('salt')] }], method: ['Heat the oven.'],
+  };
+  assert.deepEqual(recipesFromBackup(backupText([full])), [full]);
+});
+
+test('refuses what is not a backup, and drops broken recipes', () => {
+  for (const bad of ['', 'hello', '[]', 'null', '{"recipes":[]}']) assert.equal(recipesFromBackup(bad), null);
+  assert.deepEqual(recipesFromBackup(backupText([null, { id: 'a' }, { id: 'b', title: 'x', parts: 'y' }])), []);
+});
+
+test('an import adds, keeps the newer copy and removes nothing', () => {
+  const at = (id, changed) => ({ id, changed });
+  const { recipes, added, updated } = merged([at('a', 5), at('b', 5), at('c', 5)], [at('a', 9), at('b', 2), at('d', 1)]);
+  assert.deepEqual(recipes, [at('a', 9), at('b', 5), at('c', 5), at('d', 1)]);
+  assert.deepEqual([added, updated], [1, 1]);
 });

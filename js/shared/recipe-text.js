@@ -1,7 +1,7 @@
 // Reads a recipe out of text scanned from a card with a phone's camera, or copied from a website. The text comes in all
 // sorts of orders, so this makes a good first draft and the Check it screen lets people put it right.
 
-import { AMOUNT_ONLY, isAmount, parseIngredient } from './ingredients.js';
+import { AMOUNT_ONLY, CUPBOARD_PART, isAmount, parseIngredient } from './ingredients.js';
 
 const START = /^ingredients\b/i;
 const METHOD = /^(method|instructions|directions|preparation|steps|cooking (instructions|steps)|how to (make|cook)( it)?|before you (start|begin)|let.s (get cooking|start))\b.{0,20}$/i;
@@ -13,7 +13,7 @@ const NOISE = /^((contains|may (contain|be present))\b.*|serving amount|serves \
 const tidy = line => line.replace(/[*†‡]+|\s+\d{1,2}\)(?=\s|$)/g, ' ').replace(/^[•·▢□☐-]\s*/, '').replace(/\s+/g, ' ').trim();
 
 const heading = line => {
-  if (CUPBOARD.test(line)) return 'From your cupboard';
+  if (CUPBOARD.test(line)) return CUPBOARD_PART;
   if (/^\d/.test(line)) return null;
   const name = line.match(/^(?:for the |to make the )(.+?):?$/i)?.[1] ?? line.match(/^(.{2,40}):$/)?.[1];
   return name ? name[0].toUpperCase() + name.slice(1) : null;

@@ -1,5 +1,8 @@
 // Reads written ingredients, and adds the week's recipes up into one shopping list.
 
+/** The part of a recipe that lists what a recipe box leaves out: oil, salt and so on. */
+export const CUPBOARD_PART = 'From your cupboard';
+
 const FRACTIONS = { '½': 1 / 2, '⅓': 1 / 3, '⅔': 2 / 3, '¼': 1 / 4, '¾': 3 / 4, '⅛': 1 / 8, '⅜': 3 / 8, '⅝': 5 / 8, '⅞': 7 / 8 };
 
 // Every spelling of a unit, and the unit it's stored as

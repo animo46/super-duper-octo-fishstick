@@ -33,6 +33,7 @@
 .stack { display: flex; flex-direction: column; gap: 12px; }
 .label { margin: 0; font-size: 0.8125rem; font-weight: 900; line-height: 1.5; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
 .group > .label { margin-bottom: 6px; }
+.rows + .label { margin-top: 20px; }
 .error { font-weight: 700; color: var(--bad); }
 
 /* ---------- Recipes ---------- */
@@ -74,7 +75,8 @@
 /* ---------- Ways to add a recipe ---------- */
 .way { display: flex; align-items: center; gap: 16px; min-height: 104px; padding: 14px 18px; color: inherit; text-decoration: none; background: var(--fill, var(--bg)); border: var(--border) solid var(--ink); }
 .way.filled { color: #000; border-color: #000; }
-@media (prefers-color-scheme: dark) { .way.filled { border-color: var(--fill); } }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .way.filled { border-color: var(--fill); } }
+:root[data-theme="dark"] .way.filled { border-color: var(--fill); }
 .way .icon { font-size: 1.625rem; }
 .way-text { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: 0.9375rem; line-height: 1.35; }
 .way-title { font-size: 1.3125rem; font-weight: 900; line-height: 1.2; }
@@ -109,3 +111,33 @@ input.text:focus, textarea:focus { outline: 0; box-shadow: 0 0 0 3px var(--focus
 .steps li + li { margin-top: 6px; }
 .steps li::marker { font-weight: 900; }
 .link-row { display: flex; flex-wrap: wrap; gap: 0 16px; margin-left: -8px; }
+.sr-only:focus-visible + .btn { outline: 3px solid var(--ink); outline-offset: 2px; box-shadow: var(--focus-ring); }
+
+/* ---------- Settings ---------- */
+.setting {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  width: 100%;
+  min-height: 72px;
+  margin: 0;
+  padding: 12px 2px;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--ink);
+}
+label.setting, button.setting { cursor: pointer; }
+.setting b, .setting legend { font-weight: 900; }
+.setting small { display: block; font-size: 0.875rem; font-weight: 600; color: var(--muted); }
+.setting > .icon { font-size: 1.5rem; }
+fieldset.setting { display: block; min-width: 0; }
+.setting legend { padding: 0; float: left; width: 100%; margin-bottom: 10px; }
+.setting .choices { clear: both; }
+.choices .larger { font-size: 1.125rem; }
+.setting-group { padding: 28px 2px 8px; border-bottom: 2px solid var(--ink); }
+.settings > .setting-group:first-child { padding-top: 0; }
