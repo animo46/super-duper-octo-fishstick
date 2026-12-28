@@ -16,11 +16,13 @@ const SHELL = [
   'images/apple-touch-icon.png',
   'js/app.js',
   'js/shared/aisles.js',
+  'js/shared/apply-settings.js',
   'js/shared/backup.js',
   'js/shared/dom.js',
   'js/shared/icons.js',
   'js/shared/ingredients.js',
   'js/shared/recipe-text.js',
+  'js/shared/settings.js',
   'js/shared/store.js',
 ];
 

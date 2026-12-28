@@ -12,7 +12,9 @@ const AISLES = [
 
 const FRESH = /(^|\W)(green beans|fine beans|butternut|butterhead|spring onions?|bell peppers?|fresh)(\W|$)/i;
 
-/** Where in the shop: 1 fruit and veg (and anything not known), 2 meat and fish, 3 chilled, 4 bakery, 5 cupboard, 6 frozen. */
+export const AISLE_NAMES = ['', 'Fruit and veg', 'Meat and fish', 'Chilled', 'Bakery', 'Cupboard', 'Frozen'];
+
+/** Where in the shop, as a place in AISLE_NAMES. Anything not known goes with fruit and veg. */
 export const aisle = name => (FRESH.test(name) ? 1 : AISLES.find(([, words]) => words.test(name))?.[0] ?? 1);
 
 export const byAisle = (a, b) => aisle(a.name) - aisle(b.name) || a.name.localeCompare(b.name, 'en-GB', { sensitivity: 'base' });

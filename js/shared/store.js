@@ -61,6 +61,8 @@ export function importRecipes(imported) {
   return ok ? counts : null;
 }
 
+export const deleteAll = () => change(d => Object.assign(d, structuredClone(EMPTY)));
+
 window.addEventListener('storage', event => {
   if (event.key !== KEY) return;
   data = read();

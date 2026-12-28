@@ -15,6 +15,7 @@ browser, on that device only.
 | `js/shared/ingredients.js` | Reads a written ingredient ("2 tbsp olive oil") and adds up the shopping list |
 | `js/shared/aisles.js` | Puts the list in shop order |
 | `js/shared/backup.js` | Exports all the recipes as one file, and imports them |
+| `js/shared/settings.js` | The settings, and `apply-settings.js` puts them on the page before it's drawn |
 | `js/shared/store.js` | Saves everything in the browser |
 
 A website can't fetch another site's page, so a link alone can't bring a recipe in: the text is pasted.

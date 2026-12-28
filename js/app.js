@@ -1,11 +1,12 @@
 // The app: one page, with a screen for each address after the #.
 
 import { h, icon, confirmBox } from './shared/dom.js';
-import { formatAmount, ingredientKey, parseIngredient, scaled, shoppingList } from './shared/ingredients.js';
-import { byAisle } from './shared/aisles.js';
+import { CUPBOARD_PART, formatAmount, ingredientKey, parseIngredient, scaled, shoppingList } from './shared/ingredients.js';
+import { AISLE_NAMES, aisle, byAisle } from './shared/aisles.js';
 import { recipeFromText } from './shared/recipe-text.js';
 import { backupText, recipesFromBackup } from './shared/backup.js';
-import { change, deleteRecipe, importRecipes, mealFor, meals, recipeById, removeMeal, saveRecipe, saved, setMeal } from './shared/store.js';
+import { canStayAwake, getSettings, setSetting, stayAwake } from './shared/settings.js';
+import { change, deleteAll, deleteRecipe, importRecipes, mealFor, meals, recipeById, removeMeal, saveRecipe, saved, setMeal } from './shared/store.js';
 
 const main = document.querySelector('main');
 const NOT_SAVED = 'This couldn’t be saved. Your browser may be in private mode or out of space.';
@@ -18,7 +19,7 @@ let draft = null; // a recipe that's been read or is being edited, until it's sa
 let find = ''; // what's typed in the search on Choose recipes
 
 const go = hash => { location.hash = hash; };
-const people = recipe => mealFor(recipe.id)?.people ?? recipe.serves ?? 2;
+const people = recipe => mealFor(recipe.id)?.people ?? getSettings().people ?? recipe.serves ?? 2;
 
 const top = (title, back, ...buttons) => h('header', { class: 'top' },
   back !== undefined && h('a', { class: 'icon-btn', href: `#${back}`, 'aria-label': 'Back' }, icon('back')),
@@ -27,18 +28,41 @@ const top = (title, back, ...buttons) => h('header', { class: 'top' },
 const label = text => h('h2', { class: 'label' }, text);
 const addButton = () => h('a', { class: 'square-btn', href: '#add', 'aria-label': 'Add a recipe' }, icon('plus'));
 
+
+// ---------- The menu ----------
+
+const menuButton = () => h('button', { class: 'square-btn', type: 'button', 'aria-label': 'Menu', 'aria-haspopup': 'dialog', onclick: openMenu }, icon('menu'));
+
+function openMenu() {
+  const dialog = h('dialog', { class: 'sheet', 'aria-labelledby': 'menu-title' });
+  const row = (name, hash, text) => h('a', { class: 'menu-row', href: hash, onclick: () => dialog.close() }, icon(name), text);
+  dialog.append(
+    h('div', { class: 'menu-head' }, h('h2', { id: 'menu-title' }, 'Menu'),
+      h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Close', onclick: () => dialog.close() }, icon('close'))),
+    h('nav', { 'aria-labelledby': 'menu-title' },
+      row('list', '#choose', 'All recipes'), row('share', '#move', 'Export or import'), row('sliders', '#settings', 'Settings')),
+    h('p', { class: 'menu-note' }, 'Your recipes are saved in this browser only.'));
+  dialog.addEventListener('click', event => { if (event.target === dialog) dialog.close(); }); // a tap outside it
+  dialog.addEventListener('close', () => dialog.remove());
+  document.body.append(dialog);
+  dialog.showModal();
+}
+
 // ---------- This week ----------
 
 function weekScreen() {
   const chosen = meals();
-  const list = shoppingList(chosen).sort(byAisle);
+  const settings = getSettings();
+  const wanted = settings.cupboard === false
+    ? chosen.map(meal => ({ ...meal, recipe: { ...meal.recipe, parts: meal.recipe.parts.filter(part => part.name !== CUPBOARD_PART) } }))
+    : chosen;
+  const list = shoppingList(wanted).sort(byAisle);
   const { extras, recipes } = saved();
 
   if (!recipes.length) {
-    return [top('This week'),
+    return [top('This week', undefined, menuButton()),
       h('p', {}, 'Add the recipes you like to cook. Then pick the week’s meals, and your shopping list writes itself.'),
-      h('a', { class: 'btn btn-primary', href: '#add' }, 'Add your first recipe', icon('arrow')),
-      h('a', { class: 'btn', href: '#move' }, 'Import from another phone')];
+      h('a', { class: 'btn btn-primary', href: '#add' }, 'Add your first recipe', icon('arrow'))];
   }
 
   const cooking = h('section', { class: 'stack' }, label('Cooking'),
@@ -49,13 +73,10 @@ function weekScreen() {
     h('a', { class: 'btn', href: '#choose' }, 'Choose recipes'));
 
   const extra = h('input', { class: 'text', type: 'text', 'aria-label': 'Something else to buy', placeholder: 'Something else', autocomplete: 'off', enterkeyhint: 'done' });
-  const buying = h('section', { class: 'group' }, label('To buy'),
-    list.length + extras.length > 0 && h('ul', { class: 'rows shop' },
-      list.map(entry => shopRow(entry.key, entry.name, entry.amounts.map(formatAmount).join(' + '), entry.from.length > 1 && entry.from.join(', '))),
-      extras.map(text => shopRow(`extra:${text}`, text, '', false, () => {
-        change(d => { d.extras = d.extras.filter(x => x !== text); d.ticked = d.ticked.filter(x => x !== `extra:${text}`); });
-        show();
-      }))),
+  const buying = h('section', { class: 'group' },
+    // The shop's sections are heading enough
+    h('h2', { class: settings.sections && list.length + extras.length ? 'sr-only' : 'label' }, 'To buy'),
+    shopRows(list, extras, settings),
     h('form', {
       style: { 'margin-top': '14px', flex: 'none' },
       onsubmit: event => {
@@ -68,7 +89,7 @@ function weekScreen() {
       },
     }, h('div', { class: 'add-line' }, extra, h('button', { class: 'btn' }, 'Add'))));
 
-  return [top('This week', undefined, addButton()), cooking, buying,
+  return [top('This week', undefined, addButton(), menuButton()), cooking, buying,
     (chosen.length > 0 || extras.length > 0) && h('div', { class: 'foot' }, h('button', {
       class: 'btn', type: 'button', onclick: async () => {
         if (!await confirmBox('Clear this week’s meals and shopping list?', 'Clear')) return;
@@ -78,10 +99,36 @@ function weekScreen() {
     }, 'Start a new week'))];
 }
 
+/** The list as rows, in shop order, with headings and ticked things last if the settings say so. */
+function shopRows(list, extras, { sections, ticked }) {
+  const things = [
+    ...list.map(entry => ({ place: AISLE_NAMES[aisle(entry.name)], key: entry.key, row: () => shopRow(entry.key, entry.name, entry.amounts.map(formatAmount).join(' + '), entry.from.length > 1 && entry.from.join(', ')) })),
+    ...extras.map(text => ({ place: 'Other', key: `extra:${text}`, row: () => shopRow(`extra:${text}`, text, '', false, () => {
+      change(d => { d.extras = d.extras.filter(x => x !== text); d.ticked = d.ticked.filter(x => x !== `extra:${text}`); });
+      show();
+    }) })),
+  ];
+  const groups = new Map();
+  const done = [];
+  for (const thing of things) {
+    if (ticked === 'last' && saved().ticked.includes(thing.key)) { done.push(thing); continue; }
+    const name = sections ? thing.place : '';
+    groups.set(name, [...(groups.get(name) ?? []), thing]);
+  }
+  if (done.length) groups.set('Ticked', done);
+  return [...groups].flatMap(([name, group]) => [
+    name && h('h3', { class: 'label' }, name),
+    h('ul', { class: 'rows shop' }, group.map(thing => thing.row())),
+  ]);
+}
+
 function shopRow(key, name, amount, sub, remove) {
   const box = h('input', {
-    class: 'tick', type: 'checkbox', checked: saved().ticked.includes(key), onchange: () => {
+    class: 'tick', type: 'checkbox', 'data-key': key, checked: saved().ticked.includes(key), onchange: () => {
       change(d => { d.ticked = d.ticked.filter(k => k !== key); if (box.checked) d.ticked.push(key); });
+      if (getSettings().ticked !== 'last') return;
+      show();
+      main.querySelector(`.tick[data-key="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
     },
   });
   return h('li', {}, h('label', { class: 'row' }, box,
@@ -118,7 +165,6 @@ function chooseScreen() {
   }, icon('search'));
   draw();
   return [top('Choose recipes', '', button, addButton()), input, holder,
-    h('div', { class: 'link-row' }, h('a', { class: 'link-btn', href: '#move' }, 'Export or import recipes')),
     h('div', { class: 'foot stuck' }, h('a', { class: 'btn btn-primary', href: '#' }, 'Done'))];
 }
 
@@ -329,12 +375,12 @@ function moveScreen() {
       else got.textContent = [counts.added && `${count(counts.added)} added`, counts.updated && `${count(counts.updated)} updated`].filter(Boolean).join(', ') + '.';
     },
   });
-  return [top('Export or import', recipes.length ? 'choose' : ''),
+  return [top('Export or import', ''),
     recipes.length > 0 && h('section', { class: 'stack' }, h('h2', {}, 'Export'),
       h('p', {}, `Makes one file of your ${count(recipes.length)}. Send it to your other phone, or keep it as a backup.`),
       h('button', { class: 'btn btn-primary', type: 'button', onclick: async () => { sent.textContent = await sendFile(backupText(saved().recipes)); } }, 'Export recipes'), sent),
     h('section', { class: 'stack' }, h('h2', {}, 'Import'),
-      h('p', {}, 'Open this page on the other phone and choose the file. It adds to the recipes there and removes none.'),
+      h('p', {}, 'On the other phone, open this page from the menu and choose the file. It adds to the recipes there and removes none.'),
       file, h('label', { class: 'btn', for: 'file' }, 'Choose file'), got)];
 }
 
@@ -359,18 +405,57 @@ async function sendFile(text) {
   return 'Saved to your downloads.';
 }
 
+// ---------- Settings ----------
+
+function settingsScreen() {
+  const settings = getSettings();
+  const { recipes } = saved();
+  const text = (title, note) => h('span', {}, h('b', {}, title), note && h('small', {}, note));
+  // `on` and `off` are what's kept for each: undefined for the default
+  const toggle = (name, title, note, on, off) => {
+    const box = h('input', { class: 'switch', type: 'checkbox', checked: settings[name] === on, onchange: () => setSetting(name, box.checked ? on : off) });
+    return h('label', { class: 'setting' }, text(title, note), box);
+  };
+  const choice = (name, title, options) => h('fieldset', { class: 'setting' }, h('legend', {}, title),
+    h('div', { class: 'choices' }, options.map(([value, words, className]) => h('label', {},
+      h('input', { type: 'radio', name, checked: settings[name] === value, onchange: () => setSetting(name, value) }),
+      h('span', { class: className ?? false }, words)))));
+
+  return [top('Settings', ''), h('div', { class: 'settings' },
+    h('h2', { class: 'label setting-group' }, 'Look'),
+    choice('theme', 'Appearance', [[undefined, 'Match phone'], ['light', 'Light'], ['dark', 'Dark']]),
+    choice('text', 'Text size', [[undefined, 'Standard'], ['large', 'Large', 'larger']]),
+    h('h2', { class: 'label setting-group' }, 'Cooking'),
+    choice('people', 'How many you cook for', [[undefined, 'As written'], [1, '1'], [2, '2'], [3, '3'], [4, '4']]),
+    h('h2', { class: 'label setting-group' }, 'Shopping list'),
+    toggle('sections', 'Group by shop section', 'Fruit and veg, chilled and so on', true, undefined),
+    toggle('ticked', 'Move ticked items to the end', '', 'last', undefined),
+    toggle('cupboard', 'Include cupboard basics', 'Oil, salt and others listed under “From your cupboard”', undefined, false),
+    canStayAwake && toggle('awake', 'Keep the screen on', 'While This week is open', true, undefined),
+    recipes.length > 0 && [h('h2', { class: 'label setting-group' }, 'Your recipes'),
+      h('button', {
+        class: 'setting', type: 'button', onclick: async () => {
+          if (!await confirmBox(`Delete ${count(recipes.length)}, this week’s meals and the shopping list? This can’t be undone.`, 'Delete all')) return;
+          deleteAll();
+          show();
+        },
+      }, text('Delete all recipes', 'Export them first to keep a copy'), icon('close'))])];
+}
+
 // ---------- Which screen ----------
 
-const SCREENS = { '': weekScreen, choose: chooseScreen, add: addScreen, scan: () => textScreen('scan'), paste: () => textScreen('paste'), edit: editScreen, recipe: recipeScreen, move: moveScreen };
+const SCREENS = { '': weekScreen, choose: chooseScreen, add: addScreen, scan: () => textScreen('scan'), paste: () => textScreen('paste'), edit: editScreen, recipe: recipeScreen, move: moveScreen, settings: settingsScreen };
 
 function show() {
   const [name, id] = location.hash.slice(1).split('/');
   main.replaceChildren(...(SCREENS[name] ?? weekScreen)(id).filter(Boolean));
   const heading = main.querySelector('h1').textContent;
+  stayAwake(heading === 'This week' && Boolean(getSettings().awake));
   document.title = heading === 'This week' ? 'Recipes' : `${heading} | Recipes`;
 }
 
 window.addEventListener('hashchange', () => {
+  document.querySelector('dialog[open]')?.close(); // left open by the phone's back button
   show();
   scrollTo(0, 0);
   main.querySelector('h1').focus({ preventScroll: true });
