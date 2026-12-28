@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { aisle } from '../js/shared/aisles.js';
 import { parseIngredient, ingredientKey, shoppingList, formatAmount } from '../js/shared/ingredients.js';
-import { goustoDetails, recipeFromGousto, recipeFromPage } from '../js/shared/recipe-page.js';
+import { recipeFromText } from '../js/shared/recipe-text.js';
 
 test('reads written ingredients', () => {
   const cases = {
@@ -25,6 +27,7 @@ test('reads written ingredients', () => {
     'Natural yoghurt (80g)': ['Natural yoghurt', 80, 'g', ''], // how Gousto writes them
     'Tomato x2': ['Tomato', 2, '', ''],
     '1 80g natural yoghurt': ['natural yoghurt', 80, 'g', ''],
+    '1 tbsp Olive Oil for the Dressing': ['Olive Oil', 1, 'tbsp', 'for the Dressing'],
     '3 large eggs': ['large eggs', 3, '', ''],
   };
   for (const [text, [name, amount, unit, note]] of Object.entries(cases)) {
@@ -68,44 +71,98 @@ test('a recipe that does not say how many it serves is used as written', () => {
   assert.deepEqual(written(entry(list, 'eggs')), ['2']);
 });
 
-const page = data => `<html><script type="application/ld+json">{broken</script><script type="application/ld+json">${JSON.stringify(data)}</script></html>`;
+const read = text => {
+  const { title, parts, method } = recipeFromText(text);
+  return { title, method, parts: parts.map(({ name, items }) => [name, ...items.map(i => [formatAmount(i), i.name].filter(Boolean).join(' '))]) };
+};
 
-test('reads a recipe website', () => {
-  const found = recipeFromPage(page({ '@graph': [{ '@type': 'WebPage' }, {
-    '@type': ['Recipe', 'NewsArticle'], name: 'Mac &amp; cheese', recipeYield: ['4', '4 servings'],
-    recipeIngredient: ['300g macaroni', '&frac12; tsp mustard'],
-    recipeInstructions: [{ '@type': 'HowToSection', itemListElement: [{ '@type': 'HowToStep', text: '<p>Boil it.</p>' }] }, { text: 'Bake.' }],
-  }] }), 'https://www.example.com/mac');
-  assert.equal(found.title, 'Mac & cheese');
-  assert.equal(found.serves, 4);
-  assert.deepEqual(found.source, { name: 'example.com', url: 'https://www.example.com/mac' });
-  assert.deepEqual(found.parts[0].items.map(i => [i.name, i.amount, i.unit]), [['macaroni', 300, 'g'], ['mustard', 0.5, 'tsp']]);
-  assert.deepEqual(found.method, ['Boil it.', 'Bake.']);
+test('reads text with the parts of the dish', () => {
+  assert.deepEqual(read(`Chicken tikka traybake
+Serves 4
+Ingredients
+320g chicken thighs
+2 tbsp tikka paste
+For the mint yoghurt sauce:
+• 150g natural yoghurt
+• Salt
+Method
+1
+Heat the oven.
+Nutrition per serving
+500 kcal`), {
+    title: 'Chicken tikka traybake',
+    parts: [['', '320 g chicken thighs', '2 tbsp tikka paste'], ['Mint yoghurt sauce', '150 g natural yoghurt', 'Salt']],
+    method: ['Heat the oven.'],
+  });
 });
 
-test('says when a page has no recipe', () => {
-  assert.equal(recipeFromPage('<p>Hello</p>', 'https://example.com'), null);
-  assert.equal(recipeFromPage(page({ '@type': 'Article', name: 'x' }), 'https://example.com'), null);
+test('reads the text of a HelloFresh page, with amounts on the line before', () => {
+  assert.deepEqual(read(`Ingredients
+serving amount
+2
+3
+4
+450 grams
+Potatoes
+2 unit(s)
+Burger Buns
+(
+Contains:
+Wheat
+May be present:
+Egg, Milk
+)
+15 milliliter(s)
+Cider Vinegar
+Not included in your delivery
+¼ tsp
+Salt for the Breadcrumbs
+Nutrition Values
+per serving`).parts, [
+    ['', '450 g Potatoes', '2 Burger Buns', '15 ml Cider Vinegar'],
+    ['From your cupboard', '¼ tsp Salt'],
+  ]);
 });
 
-test('reads a Gousto recipe', () => {
-  const url = 'https://www.gousto.co.uk/cookbook/chicken-recipes/tikka';
-  assert.equal(goustoDetails(url), 'https://production-api.gousto.co.uk/cmsreadbroker/v1/recipe/tikka');
-  assert.equal(goustoDetails('https://www.example.com/cookbook/recipes/tikka'), null);
-  const pack = (id, inBox) => ({ id, quantities: { in_box: inBox } });
-  const found = recipeFromGousto({ data: { entry: {
-    title: 'Tikka ',
-    ingredients: [
-      { label: 'Tomato x2', gousto_uuid: 'a' },
-      { label: 'Diced chicken (125g) x0', gousto_uuid: 'b' },
-      { label: 'Diced chicken (250g)', gousto_uuid: 'c' },
-    ],
-    basics: [{ title: 'Salt' }],
-    cooking_instructions: [{ order: 2, instruction: '<p>Eat</p>' }, { order: 1, instruction: '<p>Cook</p>' }],
-    portion_sizes: [{ portions: 1, ingredients_skus: [pack('b', 1)] }, { portions: 2, ingredients_skus: [pack('a', 2), pack('c', 1)] }],
-  } } }, url);
-  assert.deepEqual(found.parts[0].items.map(i => [i.name, i.amount, i.unit]), [['Tomato', 2, ''], ['Diced chicken', 250, 'g']]);
-  assert.equal(found.parts[1].items[0].name, 'Salt');
-  assert.deepEqual(found.method, ['Cook', 'Eat']);
-  assert.equal(recipeFromGousto({ errors: [{}] }, url), null);
+test('reads the rows of a card, taking the column for two people', () => {
+  assert.deepEqual(read(`Ingredients
+2P 3P 4P
+Potatoes** 450g 700g 900g
+Red Onion** 1 1 2
+Tikka Paste 1 sachet 1 sachet 2 sachets
+Chicken Stock Paste 10) 10g 15g 20g`).parts, [['', '450 g Potatoes', '1 Red Onion', '1 sachet Tikka Paste', '10 g Chicken Stock Paste']]);
+});
+
+test('reads a card whose amounts are in a column after the names', () => {
+  assert.deepEqual(read(`Ingredients
+Potatoes
+Red Onion
+Tikka Paste
+450g
+1
+1 sachet`).parts, [['', '450 g Potatoes', '1 Red Onion', '1 sachet Tikka Paste']]);
+});
+
+test('reads a plain list, with or without a title', () => {
+  assert.deepEqual(read('2 eggs\n100g flour').parts, [['', '2 eggs', '100 g flour']]);
+  assert.deepEqual(read('Pancakes\n2 eggs\n100g flour\nSalt'), { title: 'Pancakes', parts: [['', '2 eggs', '100 g flour', 'Salt']], method: [] });
+  assert.deepEqual(read(''), { title: '', parts: [], method: [] });
+});
+
+test('knows the aisle', () => {
+  for (const [name, place] of [['Red onions', 1], ['Green beans', 1], ['Chicken thighs', 2], ['Chicken stock paste', 5], ['Natural yoghurt', 3],
+    ['Burger buns', 4], ['Tomato', 1], ['Tomato paste', 5], ['Kidney beans', 5], ['Butternut squash', 1], ['Eggs', 3], ['Aubergine', 1]]) {
+    assert.equal(aisle(name), place, name);
+  }
+});
+
+test('every file of the app is kept for offline use', () => {
+  const root = new URL('../', import.meta.url);
+  const shell = [...readFileSync(new URL('sw.js', root), 'utf8').matchAll(/^  '(.+)',$/gm)].map(([, file]) => file);
+  for (const file of shell) assert.ok(existsSync(new URL(file, root)), `${file} is missing`);
+  for (const folder of ['js', 'css', 'fonts', 'images']) {
+    for (const file of readdirSync(new URL(folder, root), { recursive: true })) {
+      if (/\.\w+$/.test(file)) assert.ok(shell.includes(`${folder}/${file}`), `${folder}/${file} is not in SHELL`);
+    }
+  }
 });

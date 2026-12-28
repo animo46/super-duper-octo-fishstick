@@ -33,6 +33,12 @@ const SCALES = { kg: ['g', 1000], l: ['ml', 1000], lb: ['oz', 16], tbsp: ['tsp',
 const NUMBER = String.raw`\d+(?:\.\d+)?(?:\s*/\s*\d+)?`;
 const AMOUNT = new RegExp(String.raw`^(${NUMBER})(?:\s+(\d+\s*/\s*\d+))?(?:\s*(?:-|–|to)\s*(${NUMBER}))?\s*`, 'i');
 
+/** Matches an amount standing alone, with its unit if it has one: "450g", "½", "2 tins". */
+export const AMOUNT_ONLY = String.raw`(?:${NUMBER}\s*)?[½⅓⅔¼¾⅛⅜⅝⅞]?\s*(?:(?<=[\d½⅓⅔¼¾⅛⅜⅝⅞]\s?)(?:${
+  Object.keys(UNITS).sort((a, b) => b.length - a.length).join('|')})(?:\(s\))?(?![a-z]))?(?<=\S)`;
+const ALONE = new RegExp(`^(?:${AMOUNT_ONLY})$`, 'i');
+export const isAmount = text => /[\d½⅓⅔¼¾⅛⅜⅝⅞]/.test(text) && ALONE.test(text);
+
 const value = text => {
   const [top, bottom] = text.split('/').map(Number);
   return bottom ? top / bottom : top;
@@ -84,6 +90,11 @@ export function parseIngredient(text) {
   rest = rest.replace(/^of\s+/i, '');
 
   const notes = size ? [size] : [];
+  const use = rest.match(/^(.+?)\s+(for the .+)$/i); // "olive oil for the dressing" is still olive oil to buy
+  if (use) {
+    rest = use[1];
+    notes.push(use[2]);
+  }
   rest = rest.replace(/\s*\(([^)]*)\)/g, (_, note) => { notes.push(note.trim()); return ''; });
   const comma = rest.indexOf(',');
   if (comma > 0) {

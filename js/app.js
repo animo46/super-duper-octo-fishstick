@@ -1,0 +1,327 @@
+// The app: one page, with a screen for each address after the #.
+
+import { h, icon, confirmBox } from './shared/dom.js';
+import { formatAmount, ingredientKey, parseIngredient, scaled, shoppingList } from './shared/ingredients.js';
+import { byAisle } from './shared/aisles.js';
+import { recipeFromText } from './shared/recipe-text.js';
+import { change, deleteRecipe, mealFor, meals, recipeById, removeMeal, saveRecipe, saved, setMeal } from './shared/store.js';
+
+const main = document.querySelector('main');
+const NOT_SAVED = 'This couldn’t be saved. Your browser may be in private mode or out of space.';
+
+// Where a recipe is from, and its colour
+const SOURCES = { HelloFresh: 'var(--green)', Gousto: 'var(--red)', Website: 'var(--blue)', Other: 'var(--yellow)' };
+const colour = recipe => SOURCES[recipe.source.name] ?? SOURCES.Other;
+
+let draft = null; // a recipe that's been read or is being edited, until it's saved
+let find = ''; // what's typed in the search on Choose recipes
+
+const go = hash => { location.hash = hash; };
+const people = recipe => mealFor(recipe.id)?.people ?? recipe.serves ?? 2;
+
+const top = (title, back, ...buttons) => h('header', { class: 'top' },
+  back !== undefined && h('a', { class: 'icon-btn', href: `#${back}`, 'aria-label': 'Back' }, icon('back')),
+  h('h1', { tabindex: '-1' }, title), buttons);
+
+const label = text => h('h2', { class: 'label' }, text);
+const addButton = () => h('a', { class: 'square-btn', href: '#add', 'aria-label': 'Add a recipe' }, icon('plus'));
+
+// ---------- This week ----------
+
+function weekScreen() {
+  const chosen = meals();
+  const list = shoppingList(chosen).sort(byAisle);
+  const { extras, recipes } = saved();
+
+  if (!recipes.length) {
+    return [top('This week'),
+      h('p', {}, 'Add the recipes you like to cook. Then pick the week’s meals, and your shopping list writes itself.'),
+      h('a', { class: 'btn btn-primary', href: '#add' }, 'Add your first recipe', icon('arrow'))];
+  }
+
+  const cooking = h('section', { class: 'stack' }, label('Cooking'),
+    chosen.map(({ recipe, people: number }) => h('div', { class: 'card meal', style: { '--edge': colour(recipe) } },
+      h('a', { class: 'card-main', href: `#recipe/${recipe.id}` },
+        h('span', { class: 'card-title' }, recipe.title), h('span', { class: 'card-sub' }, `For ${number}`)),
+      h('button', { class: 'icon-btn', type: 'button', 'aria-label': `Remove ${recipe.title}`, onclick: () => { removeMeal(recipe.id); show(); } }, icon('close')))),
+    h('a', { class: 'btn', href: '#choose' }, 'Choose recipes'));
+
+  const extra = h('input', { class: 'text', type: 'text', 'aria-label': 'Something else to buy', placeholder: 'Something else', autocomplete: 'off', enterkeyhint: 'done' });
+  const buying = h('section', { class: 'group' }, label('To buy'),
+    list.length + extras.length > 0 && h('ul', { class: 'rows shop' },
+      list.map(entry => shopRow(entry.key, entry.name, entry.amounts.map(formatAmount).join(' + '), entry.from.length > 1 && entry.from.join(', '))),
+      extras.map(text => shopRow(`extra:${text}`, text, '', false, () => {
+        change(d => { d.extras = d.extras.filter(x => x !== text); d.ticked = d.ticked.filter(x => x !== `extra:${text}`); });
+        show();
+      }))),
+    h('form', {
+      style: { 'margin-top': '14px', flex: 'none' },
+      onsubmit: event => {
+        event.preventDefault();
+        const text = extra.value.trim();
+        if (!text) return;
+        change(d => { if (!d.extras.includes(text)) d.extras.push(text); });
+        show();
+        main.querySelector('.add-line input').focus();
+      },
+    }, h('div', { class: 'add-line' }, extra, h('button', { class: 'btn' }, 'Add'))));
+
+  return [top('This week', undefined, addButton()), cooking, buying,
+    (chosen.length > 0 || extras.length > 0) && h('div', { class: 'foot' }, h('button', {
+      class: 'btn', type: 'button', onclick: async () => {
+        if (!await confirmBox('Clear this week’s meals and shopping list?', 'Clear')) return;
+        change(d => Object.assign(d, { week: [], ticked: [], extras: [] }));
+        show();
+      },
+    }, 'Start a new week'))];
+}
+
+function shopRow(key, name, amount, sub, remove) {
+  const box = h('input', {
+    class: 'tick', type: 'checkbox', checked: saved().ticked.includes(key), onchange: () => {
+      change(d => { d.ticked = d.ticked.filter(k => k !== key); if (box.checked) d.ticked.push(key); });
+    },
+  });
+  return h('li', {}, h('label', { class: 'row' }, box,
+    h('span', { class: 'row-text' }, h('span', { class: 'row-name' }, name), sub && h('span', { class: 'row-sub' }, sub)),
+    h('span', { class: 'row-amount' }, amount)),
+  remove && h('button', { class: 'icon-btn', type: 'button', 'aria-label': `Remove ${name}`, onclick: remove }, icon('close')));
+}
+
+// ---------- Choose recipes ----------
+
+function chooseScreen() {
+  const holder = h('div', { class: 'stack' });
+  const draw = () => {
+    const words = ingredientKey(find).split(' ').filter(Boolean);
+    const found = saved().recipes
+      .filter(recipe => {
+        const text = ingredientKey([recipe.title, recipe.source.name, ...recipe.parts.flatMap(part => part.items.map(item => item.name))].join(' '));
+        return words.every(word => text.includes(word));
+      })
+      .sort((a, b) => a.title.localeCompare(b.title, 'en-GB', { sensitivity: 'base' }));
+    holder.replaceChildren(...found.map(chooseCard));
+    if (!found.length) holder.append(h('p', {}, find ? 'No recipes match.' : 'No recipes yet.'));
+  };
+  const input = h('input', {
+    class: 'text', type: 'search', 'aria-label': 'Search recipes and ingredients', placeholder: 'Recipe or ingredient', value: find,
+    autocomplete: 'off', hidden: !find, oninput: () => { find = input.value; draw(); },
+  });
+  const button = h('button', {
+    class: 'square-btn', type: 'button', 'aria-label': 'Search', 'aria-expanded': String(Boolean(find)), onclick: () => {
+      input.hidden = !input.hidden;
+      button.setAttribute('aria-expanded', String(!input.hidden));
+      if (input.hidden) { find = input.value = ''; draw(); } else input.focus();
+    },
+  }, icon('search'));
+  draw();
+  return [top('Choose recipes', '', button, addButton()), input, holder,
+    h('div', { class: 'foot stuck' }, h('a', { class: 'btn btn-primary', href: '#' }, 'Done'))];
+}
+
+function chooseCard(recipe) {
+  const box = h('input', {
+    class: 'tick', type: 'checkbox', 'aria-label': `Cook ${recipe.title} this week`, checked: Boolean(mealFor(recipe.id)), onchange: () => {
+      if (box.checked) setMeal(recipe.id, people(recipe)); else removeMeal(recipe.id);
+      card.classList.toggle('chosen', box.checked);
+    },
+  });
+  const card = h('div', { class: `card${box.checked ? ' chosen' : ''}`, style: { '--edge': colour(recipe) } },
+    h('a', { class: 'card-main', href: `#recipe/${recipe.id}` },
+      h('span', { class: 'card-title' }, recipe.title), h('span', { class: 'card-sub' }, recipe.source.name)),
+    h('label', { class: 'tick-area' }, box));
+  return card;
+}
+
+// ---------- A recipe ----------
+
+function recipeScreen(id) {
+  const recipe = recipeById(id);
+  if (!recipe) return [top('Recipe not found', 'choose')];
+  let number = people(recipe);
+
+  const parts = h('div', { class: 'stack', style: { gap: '20px' } });
+  const drawParts = () => parts.replaceChildren(...recipe.parts.map(part => h('section', { class: 'group' },
+    label(part.name || 'Ingredients'),
+    h('ul', { class: 'rows' }, scaled({ ...recipe, parts: [part] }, number).map(item => h('li', { class: 'row' },
+      h('span', { class: 'row-text' }, h('span', { class: 'row-name' }, item.name), item.note && h('span', { class: 'row-sub' }, item.note)),
+      h('span', { class: 'row-amount' }, formatAmount(item))))))));
+  drawParts();
+
+  const choices = [...new Set([2, 3, 4, number, recipe.serves ?? number])].sort((a, b) => a - b);
+  const button = h('button', {
+    class: 'btn btn-primary', type: 'button', onclick: () => {
+      if (mealFor(id)) removeMeal(id); else setMeal(id, number);
+      name();
+    },
+  });
+  const name = () => { button.textContent = mealFor(id) ? 'Remove from this week' : 'Cook this week'; };
+  name();
+
+  const { url } = recipe.source;
+  return [top(recipe.title, 'choose'),
+    recipe.serves && h('fieldset', { class: 'choices' }, h('legend', { class: 'sr-only' }, 'How many people'),
+      choices.map(n => h('label', {},
+        h('input', {
+          type: 'radio', name: 'people', value: String(n), checked: n === number, onchange: () => {
+            number = n;
+            if (mealFor(id)) setMeal(id, n);
+            drawParts();
+          },
+        }), h('span', {}, `For ${n}`)))),
+    parts,
+    h('section', { class: 'group' }, label('Source'),
+      h('div', { class: 'row' }, /^https?:\/\//.test(url ?? '') ? h('a', { href: url, target: '_blank', rel: 'noopener noreferrer' }, recipe.source.name) : h('span', { class: 'row-name' }, recipe.source.name))),
+    h('div', { class: 'link-row' },
+      h('button', { class: 'link-btn', type: 'button', onclick: () => { draft = structuredClone(recipe); go('edit'); } }, 'Edit'),
+      h('button', {
+        class: 'link-btn', type: 'button', onclick: async () => {
+          if (!await confirmBox(`Delete ${recipe.title}?`, 'Delete')) return;
+          deleteRecipe(id);
+          go('choose');
+        },
+      }, 'Delete')),
+    h('div', { class: 'foot' }, button)];
+}
+
+// ---------- Add a recipe ----------
+
+const blank = source => ({ title: '', source: { name: source, url: null }, serves: 2, parts: [{ name: '', items: [] }], method: [] });
+
+const way = (name, title, text, href, fill, onclick) => h('a', { class: `way${fill ? ' filled' : ''}`, href, style: fill ? { '--fill': fill } : {}, ...(onclick && { onclick }) },
+  icon(name), h('span', { class: 'way-text' }, h('span', { class: 'way-title' }, title), text), icon('arrow'));
+
+const addScreen = () => [top('Add a recipe', saved().recipes.length ? 'choose' : ''),
+  h('div', { class: 'stack' },
+    way('camera', 'Scan a card', 'HelloFresh, Gousto or any paper recipe', '#scan', 'var(--yellow)'),
+    way('copy', 'Copy from a website', 'Paste in the recipe’s text', '#paste', 'var(--blue)'),
+    way('pen', 'Type it in', 'Name and ingredients', '#edit', '', () => { draft = blank('Other'); }))];
+
+const STEPS = {
+  scan: ['Press and hold in the box, then tap Scan Text.', 'Point the camera at the ingredients, then tap Insert.', 'Tap Read recipe, and check what it found.'],
+  paste: ['Open the recipe and select its ingredients, or the whole page.', 'Copy, then paste into the box.', 'Tap Read recipe, and check what it found.'],
+};
+
+function textScreen(kind) {
+  const text = h('textarea', { id: 'text', autocomplete: 'off', spellcheck: 'false', oninput: () => { error.textContent = ''; } });
+  const link = h('input', { class: 'text', id: 'link', type: 'url', placeholder: 'https://', autocomplete: 'off' });
+  const error = h('p', { class: 'error', role: 'alert' });
+  return [top(kind === 'scan' ? 'Scan a card' : 'Copy from a website', 'add'),
+    h('ol', { class: 'steps' }, STEPS[kind].map(step => h('li', {}, step))),
+    h('form', {
+      novalidate: true,
+      onsubmit: event => {
+        event.preventDefault();
+        const read = recipeFromText(text.value);
+        if (!read.parts.length) {
+          error.textContent = text.value.trim() ? 'No ingredients found. Check the text has them in, or go back and type it in.' : 'Put the recipe’s text in the box first.';
+          text.focus();
+          return;
+        }
+        draft = { ...blank(kind === 'scan' ? 'HelloFresh' : 'Website'), ...read };
+        if (kind === 'paste' && link.value.trim()) draft.source = sourceFromLink(link.value.trim());
+        go('edit');
+      },
+    },
+    h('div', { class: 'field' }, h('label', { class: 'label', for: 'text' }, 'Recipe text'), text, error),
+    kind === 'paste' && h('div', { class: 'field' }, h('label', { class: 'label', for: 'link' }, 'Link to keep with it (optional)'), link),
+    h('div', { class: 'foot' }, h('button', { class: 'btn btn-primary' }, 'Read recipe', icon('arrow'))))];
+}
+
+function sourceFromLink(link) {
+  try {
+    const url = new URL(/^https?:/i.test(link) ? link : `https://${link}`);
+    const name = /(^|\.)hellofresh\./.test(url.hostname) ? 'HelloFresh' : /(^|\.)gousto\./.test(url.hostname) ? 'Gousto' : 'Website';
+    return { name, url: url.href };
+  } catch { return { name: 'Website', url: null }; }
+}
+
+// ---------- Check it, and edit ----------
+
+function editScreen() {
+  draft ??= blank('Other');
+  const recipe = draft;
+  const text = (value, attributes) => h('input', { class: 'text', type: 'text', value, autocomplete: 'off', autocorrect: 'off', ...attributes });
+
+  const title = text(recipe.title, { id: 'title', autocapitalize: 'sentences' });
+  const serves = text(String(recipe.serves ?? ''), { id: 'serves', inputmode: 'numeric', style: { width: '6rem' } });
+  const error = h('p', { class: 'error', role: 'alert' });
+
+  const itemRow = item => {
+    const row = h('div', { class: 'item' },
+      text([item.name, item.note].filter(Boolean).join(', '), { 'aria-label': 'Ingredient', placeholder: 'Ingredient', autocapitalize: 'sentences' }),
+      text(formatAmount(item), { 'aria-label': 'Amount', placeholder: 'Amount', autocapitalize: 'none' }),
+      h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Remove ingredient', onclick: () => row.remove() }, icon('close')));
+    return row;
+  };
+  const partBox = part => {
+    const name = text(part.name, { 'aria-label': 'Part of the dish', placeholder: 'Part, such as the sauce', autocapitalize: 'sentences' });
+    const items = h('div', { class: 'stack', style: { gap: '8px' } }, (part.items.length ? part.items : [{ name: '', amount: null, unit: '' }]).map(itemRow));
+    return h('section', { class: 'stack part', style: { gap: '8px' } }, name, items,
+      h('button', {
+        class: 'link-btn', type: 'button', style: { 'align-self': 'flex-start', 'margin-left': '-8px' }, onclick: () => {
+          items.append(itemRow({ name: '', amount: null, unit: '' }));
+          items.lastChild.querySelector('input').focus();
+        },
+      }, 'Add ingredient'));
+  };
+  const parts = h('div', { class: 'stack', style: { gap: '24px' } }, recipe.parts.map(partBox));
+
+  const collect = () => ({
+    ...recipe,
+    title: title.value.trim(),
+    serves: Math.min(Math.max(Math.round(Number(serves.value)) || 0, 0), 50) || null,
+    source: { ...recipe.source, name: form.querySelector('[name="source"]:checked').value },
+    parts: [...parts.children].map(section => ({
+      name: section.querySelector(':scope > input').value.trim(),
+      items: [...section.querySelectorAll('.item')].map(row => [...row.querySelectorAll('input')].map(input => input.value.trim()))
+        .filter(([name]) => name).map(([name, amount]) => parseIngredient(`${amount} ${name}`)),
+    })).filter(part => part.items.length),
+  });
+
+  const form = h('form', {
+    novalidate: true,
+    onsubmit: event => {
+      event.preventDefault();
+      const done = collect();
+      if (!done.title) { error.textContent = 'Give the recipe a name.'; title.focus(); return; }
+      if (!done.parts.length) { error.textContent = 'Add at least one ingredient.'; return; }
+      const id = saveRecipe(done);
+      if (!id) { error.textContent = NOT_SAVED; return; }
+      draft = null;
+      location.replace(`#recipe/${id}`);
+    },
+  },
+  h('div', { class: 'field' }, h('label', { class: 'label', for: 'title' }, 'Recipe'), title),
+  h('div', { class: 'field' }, h('span', { class: 'label', id: 'source-label' }, 'From'),
+    h('div', { class: 'choices', role: 'radiogroup', 'aria-labelledby': 'source-label' }, Object.keys(SOURCES).map(name => h('label', {},
+      h('input', { type: 'radio', name: 'source', value: name, checked: name === recipe.source.name }), h('span', {}, name))))),
+  h('div', { class: 'field' }, h('label', { class: 'label', for: 'serves' }, 'For how many'), serves),
+  h('div', { class: 'stack' }, label('Ingredients'), parts,
+    h('button', { class: 'btn', type: 'button', onclick: () => { const box = partBox({ name: '', items: [] }); parts.append(box); box.querySelector('input').focus(); } }, 'Add a part')),
+  h('div', { class: 'foot' }, error, h('button', { class: 'btn btn-primary' }, 'Save recipe')));
+
+  return [top(recipe.id ? 'Edit recipe' : recipe.parts[0].items.length ? 'Check it' : 'Type it in', recipe.id ? `recipe/${recipe.id}` : 'add'), form];
+}
+
+// ---------- Which screen ----------
+
+const SCREENS = { '': weekScreen, choose: chooseScreen, add: addScreen, scan: () => textScreen('scan'), paste: () => textScreen('paste'), edit: editScreen, recipe: recipeScreen };
+
+function show() {
+  const [name, id] = location.hash.slice(1).split('/');
+  main.replaceChildren(...(SCREENS[name] ?? weekScreen)(id).filter(Boolean));
+  const heading = main.querySelector('h1').textContent;
+  document.title = heading === 'This week' ? 'Recipes' : `${heading} | Recipes`;
+}
+
+window.addEventListener('hashchange', () => {
+  show();
+  scrollTo(0, 0);
+  main.querySelector('h1').focus({ preventScroll: true });
+});
+// Saved in another tab. A form being filled in is left alone
+window.addEventListener('recipes:changed', () => { if (!/^#(edit|scan|paste)/.test(location.hash)) show(); });
+
+show();
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {}); // it still works online without

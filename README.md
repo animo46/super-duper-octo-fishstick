@@ -1,11 +1,22 @@
 # Recipes
 
 A phone-first library of recipes: add them from paper cards or websites, pick the week's meals, and get one shopping
-list. Plain HTML, CSS and ES modules, with no build step and no dependencies.
+list. Plain HTML, CSS and ES modules, with no build step, no dependencies and no server. Everything is saved in the
+browser, on that device only.
 
-- `js/shared/ingredients.js` reads a written ingredient ("2 tbsp olive oil") and adds up a shopping list.
-- `js/shared/recipe-page.js` reads the recipe out of a website's HTML.
-- `npm run check-recipes` checks both.
+- Run it with `npm run serve` (http://localhost:8000).
+- Check it with `npm run check-recipes`.
+- When you add or change a file, update `SHELL` in `sw.js` (for new files) and bump `VERSION`.
+
+| File | What it does |
+| --- | --- |
+| `js/app.js` | The screens |
+| `js/shared/recipe-text.js` | Reads a recipe out of scanned or pasted text |
+| `js/shared/ingredients.js` | Reads a written ingredient ("2 tbsp olive oil") and adds up the shopping list |
+| `js/shared/aisles.js` | Puts the list in shop order |
+| `js/shared/store.js` | Saves everything in the browser |
+
+A website can't fetch another site's page, so a link alone can't bring a recipe in: the text is pasted.
 
 ## A recipe
 

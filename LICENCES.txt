@@ -1,0 +1,6 @@
+Figtree typeface (fonts/figtree-latin.woff2)
+  Figtree by Erik Kennedy, https://github.com/erikdkennedy/figtree
+  Copyright 2022 The Figtree Project Authors. Licensed under the SIL Open Font License,
+  Version 1.1 (https://openfontlicense.org). Latin subset of the variable font (weights
+  400-900), as served by Google Fonts. Under the OFL the font may be bundled and
+  redistributed with this site; it must not be sold on its own.
