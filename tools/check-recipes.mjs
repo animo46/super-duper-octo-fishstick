@@ -4,6 +4,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { aisle } from '../js/shared/aisles.js';
 import { parseIngredient, ingredientKey, shoppingList, formatAmount } from '../js/shared/ingredients.js';
 import { backupText, merged, recipesFromBackup } from '../js/shared/backup.js';
+import { boxes, cardRows, joinRows, mendAmount, mendName, rowLines } from '../js/shared/card-lines.js';
 import { recipeFromText } from '../js/shared/recipe-text.js';
 
 test('reads written ingredients', () => {
@@ -186,4 +187,35 @@ test('an import adds, keeps the newer copy and removes nothing', () => {
   const { recipes, added, updated } = merged([at('a', 5), at('b', 5), at('c', 5)], [at('a', 9), at('b', 2), at('d', 1)]);
   assert.deepEqual(recipes, [at('a', 9), at('b', 5), at('c', 5), at('d', 1)]);
   assert.deepEqual([added, updated], [1, 1]);
+});
+
+test('puts right what a photo of a card misreads', () => {
+  for (const [read, meant] of [['450', '450'], ['1% tsp', '1½ tsp'], ['1%2tsp', '1½tsp'], ['Va', '½'], ['03', '0.3'], ['so', '50'], ['l1sachet', '1 sachet'],
+    ['4 sachet', '½ sachet'], ['4 sachets', '4 sachets'], ['4', '4'], ['24', '24'], ['1 small pack', '1 small pack'], ['oof Dish', null], ['=', null]]) {
+    assert.equal(mendAmount(read), meant, read);
+  }
+  for (const [read, name, unit] of [['Potatoes** (g)', 'Potatoes', 'g'], ['‘Mature Cheddar Cheese (3) 7)"', 'Mature Cheddar Cheese', 'g'], ['Balsamic Glaze (mi) 14)', 'Balsamic Glaze', 'ml'],
+    ['Baby Gem Lettuce (unitis))""', 'Baby Gem Lettuce', 'unit'], ['| : Double Cream 7)', 'Double Cream', ''], ['Salt for the Breadcrumbs*(tsp)', 'Salt for the Breadcrumbs', 'tsp']]) {
+    assert.deepEqual(mendName(read), { name, unit }, read);
+  }
+});
+
+test('reads the first column of a card photographed at a slant', () => {
+  const words = [];
+  const put = (text, x, y) => words.push({ text, conf: 90, x0: x, x1: x + text.length * 14, y0: y + x * 0.05, y1: y + x * 0.05 + 28 });
+  put('Ingredients', 0, 0); put('2P', 500, 0); put('3P', 650, 0); put('4P', 800, 0);
+  [['Potatoes', '450', '700', '900'], ['Garlic', '', '3', '4'], ['Mince', '240', '360', '480'], ['Cheese', '30', '40', '60'], ['Lettuce', '10', '20', '20']]
+    .forEach(([name, ...amounts], i) => { put(name, 0, 60 * (i + 1)); amounts.forEach((amount, n) => amount && put(amount, 500 + 150 * n, 60 * (i + 1))); });
+  put('*Not', 0, 360); put('Included', 70, 360);
+
+  const rows = joinRows(cardRows(words));
+  assert.deepEqual(rowLines(rows), ['450 Potatoes', 'Garlic', '240 Mince', '30 Cheese', '10 Lettuce']);
+  // The missing amount is looked for in its own place
+  const { amount } = boxes(rows[1]);
+  assert.ok(amount.x0 < 500 && amount.x1 > 540 && amount.x1 < 650 && amount.y0 < 146 && amount.y1 > 172, JSON.stringify(amount));
+});
+
+test('keeps the size of a pack as a note', () => {
+  assert.deepEqual(parseIngredient('1 small pack baking potato'), { name: 'baking potato', amount: 1, unit: 'pack', note: 'small' });
+  assert.deepEqual(parseIngredient('2 large eggs'), { name: 'large eggs', amount: 2, unit: '', note: '' });
 });

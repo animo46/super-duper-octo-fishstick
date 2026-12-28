@@ -4,3 +4,14 @@ Figtree typeface (fonts/figtree-latin.woff2)
   Version 1.1 (https://openfontlicense.org). Latin subset of the variable font (weights
   400-900), as served by Google Fonts. Under the OFL the font may be bundled and
   redistributed with this site; it must not be sold on its own.
+
+Tesseract, which reads the text in photos (vendor/tesseract)
+  tesseract.js 7.0.0 and tesseract.js-core 7.0.0, https://github.com/naptha/tesseract.js, from
+  Tesseract OCR, https://github.com/tesseract-ocr/tesseract. Licensed under the Apache License,
+  Version 2.0 (vendor/tesseract/LICENSE.txt). Files are as published on npm, except that the
+  links to source maps are removed.
+  English data (eng.traineddata.gz) from @tesseract.js-data/eng 1.0.0, 4.0.0_best_int, made from
+  https://github.com/tesseract-ocr/tessdata_best, Apache License, Version 2.0.
+  worker.min.js includes regenerator-runtime (MIT, Copyright 2014-present Facebook, Inc.), buffer
+  (MIT, Feross Aboukhadijeh), ieee754 (BSD-3-Clause, Feross Aboukhadijeh) and zlib.js (MIT,
+  Copyright 2012 imaya).

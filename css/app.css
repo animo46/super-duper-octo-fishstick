@@ -113,6 +113,25 @@ input.text:focus, textarea:focus { outline: 0; box-shadow: 0 0 0 3px var(--focus
 .link-row { display: flex; flex-wrap: wrap; gap: 0 16px; margin-left: -8px; }
 .sr-only:focus-visible + .btn { outline: 3px solid var(--ink); outline-offset: 2px; box-shadow: var(--focus-ring); }
 
+/* ---------- Scan a card ---------- */
+.scan { flex: 1; }
+.scan > .link-btn { align-self: center; }
+.crop { position: relative; align-self: center; width: min(100%, 50vh * var(--shape)); overflow: hidden; }
+.crop canvas { display: block; width: 100%; height: auto; }
+/* The shade is the box's own shadow, which stops at the photo's edges */
+.crop-box { position: absolute; border: 3px solid var(--yellow); box-shadow: 0 0 0 200vmax rgb(0 0 0 / 0.55); touch-action: none; cursor: move; }
+.crop-corner { position: absolute; width: 44px; height: 44px; padding: 0; background: none; border: 0; touch-action: none; }
+.crop-corner::after { content: ""; position: absolute; inset: 11px; background: var(--yellow); border: 3px solid #000; }
+.crop-corner.left { left: -22px; }
+.crop-corner.right { right: -22px; }
+.crop-corner.top { top: -22px; }
+.crop-corner.bottom { bottom: -22px; }
+.crop-corner:is(.top.left, .bottom.right) { cursor: nwse-resize; }
+.crop-corner:is(.top.right, .bottom.left) { cursor: nesw-resize; }
+.scanned { position: sticky; top: 0; z-index: 1; padding: env(safe-area-inset-top) 0 8px; font-size: 0.875rem; line-height: 1.4; color: var(--muted); background: var(--bg); }
+.scanned-photo { max-height: 34vh; margin-bottom: 6px; overflow: auto; border: 2px solid var(--ink); }
+.scanned-photo img { display: block; width: 100%; }
+
 /* ---------- Settings ---------- */
 .setting {
   appearance: none;

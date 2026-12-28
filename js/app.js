@@ -4,6 +4,8 @@ import { h, icon, confirmBox } from './shared/dom.js';
 import { CUPBOARD_PART, formatAmount, ingredientKey, parseIngredient, scaled, shoppingList } from './shared/ingredients.js';
 import { AISLE_NAMES, aisle, byAisle } from './shared/aisles.js';
 import { recipeFromText } from './shared/recipe-text.js';
+import { cropBox } from './shared/crop-box.js';
+import { cutOut, openPhoto, readPhoto, turned } from './shared/photo.js';
 import { backupText, recipesFromBackup } from './shared/backup.js';
 import { canStayAwake, getSettings, setSetting, stayAwake } from './shared/settings.js';
 import { change, deleteAll, deleteRecipe, importRecipes, mealFor, meals, recipeById, removeMeal, saveRecipe, saved, setMeal } from './shared/store.js';
@@ -16,6 +18,7 @@ const SOURCES = { HelloFresh: 'var(--green)', Gousto: 'var(--red)', Website: 'va
 const colour = recipe => SOURCES[recipe.source.name] ?? SOURCES.Other;
 
 let draft = null; // a recipe that's been read or is being edited, until it's saved
+let scanned = null; // the photo a draft was read from, { draft, photo }, to check it against
 let find = ''; // what's typed in the search on Choose recipes
 
 const go = hash => { location.hash = hash; };
@@ -246,8 +249,70 @@ const addScreen = () => [top('Add a recipe', saved().recipes.length ? 'choose' :
     way('copy', 'Copy from a website', 'Paste in the recipe’s text', '#paste', 'var(--blue)'),
     way('pen', 'Type it in', 'Name and ingredients', '#edit', '', () => { draft = blank('Other'); }))];
 
+function scanScreen() {
+  const body = h('div', { class: 'stack scan' });
+  const picker = (id, text, name, attributes) => {
+    const file = h('input', {
+      class: 'sr-only', type: 'file', id, accept: 'image/*', ...attributes, onchange: async () => {
+        const [chosen] = file.files;
+        if (!chosen) return;
+        file.value = ''; // so the same photo can be chosen again
+        try { crop(await openPhoto(chosen)); } catch { start('That photo couldn’t be opened. Try another.'); }
+      },
+    });
+    return [file, h('label', { class: `btn${attributes.capture ? ' btn-primary' : ''}`, for: id }, name && icon(name), text)];
+  };
+
+  const start = (error = '') => body.replaceChildren(
+    h('p', {}, 'Lay the card flat in good light. Fill the photo with the ingredients list and the amounts beside it.'),
+    ...picker('camera', 'Take a photo', 'camera', { capture: 'environment' }),
+    ...picker('photos', 'Choose a photo', '', {}),
+    h('p', { class: 'error', role: 'alert' }, error),
+    h('a', { class: 'link-btn', href: '#text' }, 'Paste the text instead'));
+
+  const crop = photo => {
+    const { element, area } = cropBox(photo);
+    const error = h('p', { class: 'error', role: 'alert' });
+    const status = h('p', { class: 'sr-only', role: 'status' });
+    const button = h('button', {
+      class: 'btn btn-primary', type: 'button', onclick: async () => {
+        const part = cutOut(photo, area());
+        const kept = part.toDataURL('image/jpeg', 0.8); // before it's cleaned up for reading
+        body.inert = true;
+        error.textContent = '';
+        status.textContent = 'Reading the photo';
+        button.textContent = 'Getting ready…';
+        let read = null;
+        try {
+          read = recipeFromText((await readPhoto(part, done => { button.textContent = `Reading ${Math.round(done * 100)}%`; })).join('\n'));
+          if (!read.parts.length) error.textContent = 'No ingredients found. Move the box closer around them, or take another photo in better light.';
+        } catch { error.textContent = 'The photo couldn’t be read. The first time, you need to be online.'; }
+        if (!body.isConnected) return; // they've gone to another screen
+        body.inert = false;
+        status.textContent = '';
+        button.replaceChildren(...READ);
+        if (!read?.parts.length) return;
+        draft = { ...blank('HelloFresh'), ...read };
+        scanned = { draft, photo: kept };
+        go('edit');
+      },
+    }, ...READ);
+    body.replaceChildren(
+      h('p', {}, 'Drag the corners around the ingredients and the amounts beside them.'), element,
+      h('div', { class: 'link-row' },
+        h('button', { class: 'link-btn', type: 'button', onclick: () => crop(turned(photo)) }, 'Turn'),
+        h('button', { class: 'link-btn', type: 'button', onclick: () => start() }, 'Use another photo')),
+      h('div', { class: 'foot stuck' }, error, status, button));
+    scrollTo(0, 0);
+  };
+  const READ = ['Read ingredients', icon('arrow')];
+
+  start();
+  return [top('Scan a card', 'add'), body];
+}
+
 const STEPS = {
-  scan: ['Press and hold in the box, then tap Scan Text.', 'Point the camera at the ingredients, then tap Insert.', 'Tap Read recipe, and check what it found.'],
+  text: ['Press and hold in the box, then tap Scan Text.', 'Point the camera at the ingredients, then tap Insert.', 'Tap Read recipe, and check what it found.'],
   paste: ['Open the recipe and select its ingredients, or the whole page.', 'Copy, then paste into the box.', 'Tap Read recipe, and check what it found.'],
 };
 
@@ -255,7 +320,7 @@ function textScreen(kind) {
   const text = h('textarea', { id: 'text', autocomplete: 'off', spellcheck: 'false', oninput: () => { error.textContent = ''; } });
   const link = h('input', { class: 'text', id: 'link', type: 'url', placeholder: 'https://', autocomplete: 'off' });
   const error = h('p', { class: 'error', role: 'alert' });
-  return [top(kind === 'scan' ? 'Scan a card' : 'Copy from a website', 'add'),
+  return [top(kind === 'text' ? 'Paste a card’s text' : 'Copy from a website', kind === 'text' ? 'scan' : 'add'),
     h('ol', { class: 'steps' }, STEPS[kind].map(step => h('li', {}, step))),
     h('form', {
       novalidate: true,
@@ -267,7 +332,7 @@ function textScreen(kind) {
           text.focus();
           return;
         }
-        draft = { ...blank(kind === 'scan' ? 'HelloFresh' : 'Website'), ...read };
+        draft = { ...blank(kind === 'text' ? 'HelloFresh' : 'Website'), ...read };
         if (kind === 'paste' && link.value.trim()) draft.source = sourceFromLink(link.value.trim());
         go('edit');
       },
@@ -337,7 +402,7 @@ function editScreen() {
       if (!done.parts.length) { error.textContent = 'Add at least one ingredient.'; return; }
       const id = saveRecipe(done);
       if (!id) { error.textContent = NOT_SAVED; return; }
-      draft = null;
+      draft = scanned = null;
       location.replace(`#recipe/${id}`);
     },
   },
@@ -346,7 +411,11 @@ function editScreen() {
     h('div', { class: 'choices', role: 'radiogroup', 'aria-labelledby': 'source-label' }, Object.keys(SOURCES).map(name => h('label', {},
       h('input', { type: 'radio', name: 'source', value: name, checked: name === recipe.source.name }), h('span', {}, name))))),
   h('div', { class: 'field' }, h('label', { class: 'label', for: 'serves' }, 'For how many'), serves),
-  h('div', { class: 'stack' }, label('Ingredients'), parts,
+  h('div', { class: 'stack' }, label('Ingredients'),
+    scanned?.draft === recipe && h('div', { class: 'scanned' },
+      h('div', { class: 'scanned-photo', tabindex: '0', role: 'group', 'aria-label': 'Photo of the card' }, h('img', { src: scanned.photo, alt: '' })),
+      h('p', {}, 'Check the amounts against your photo. Fractions such as ½ are easy to misread.')),
+    parts,
     h('button', { class: 'btn', type: 'button', onclick: () => { const box = partBox({ name: '', items: [] }); parts.append(box); box.querySelector('input').focus(); } }, 'Add a part')),
   h('div', { class: 'foot' }, error, h('button', { class: 'btn btn-primary' }, 'Save recipe')));
 
@@ -444,7 +513,7 @@ function settingsScreen() {
 
 // ---------- Which screen ----------
 
-const SCREENS = { '': weekScreen, choose: chooseScreen, add: addScreen, scan: () => textScreen('scan'), paste: () => textScreen('paste'), edit: editScreen, recipe: recipeScreen, move: moveScreen, settings: settingsScreen };
+const SCREENS = { '': weekScreen, choose: chooseScreen, add: addScreen, scan: scanScreen, text: () => textScreen('text'), paste: () => textScreen('paste'), edit: editScreen, recipe: recipeScreen, move: moveScreen, settings: settingsScreen };
 
 function show() {
   const [name, id] = location.hash.slice(1).split('/');
@@ -461,7 +530,7 @@ window.addEventListener('hashchange', () => {
   main.querySelector('h1').focus({ preventScroll: true });
 });
 // Saved in another tab. A form being filled in is left alone
-window.addEventListener('recipes:changed', () => { if (!/^#(edit|scan|paste)/.test(location.hash)) show(); });
+window.addEventListener('recipes:changed', () => { if (!/^#(edit|scan|text|paste)/.test(location.hash)) show(); });
 
 show();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {}); // it still works online without
