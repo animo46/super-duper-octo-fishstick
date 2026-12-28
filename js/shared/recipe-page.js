@@ -47,6 +47,11 @@ const serves = x => {
   return null;
 };
 
+const siteName = url => {
+  const host = new URL(url).hostname.replace(/^www\./, '');
+  return host.startsWith('hellofresh.') ? 'HelloFresh' : host;
+};
+
 /** The recipe on a page, in the shape README.md describes, or null if the page has none it can read. */
 export function recipeFromPage(html, url) {
   for (const [, json] of html.matchAll(/<script\b[^>]*type\s*=\s*["']?application\/ld\+json\b[^>]*>([\s\S]*?)<\/script>/gi)) {
@@ -57,11 +62,42 @@ export function recipeFromPage(html, url) {
     if (!items.length) continue;
     return {
       title: plain(found.name),
-      source: { name: new URL(url).hostname.replace(/^www\./, ''), url },
+      source: { name: siteName(url), url },
       serves: serves(found.recipeYield),
       parts: [{ name: '', items }],
       method: steps(found.recipeInstructions),
     };
   }
   return null;
+}
+
+/** Where a Gousto recipe's details are, from the address of its page, or null for any other page. Gousto's pages are
+ *  empty until their script runs, so the details have to come from where that script gets them. */
+export function goustoDetails(url) {
+  const { hostname, pathname } = new URL(url);
+  const slug = /(^|\.)gousto\.co\.uk$/.test(hostname) && pathname.match(/^\/cookbook\/(?:[\w-]+\/)+([\w-]+)\/?$/)?.[1];
+  return slug ? `https://production-api.gousto.co.uk/cmsreadbroker/v1/recipe/${slug}` : null;
+}
+
+/** The recipe in those details, for two people, or null. */
+export function recipeFromGousto(details, url) {
+  const entry = details?.data?.entry;
+  if (!entry?.ingredients?.length) return null;
+  // Newer recipes list the packs for every number of people together, and say which are in the box for two
+  const box = entry.portion_sizes?.find(size => size.portions === 2)?.ingredients_skus;
+  const inBox = box && new Map(box.map(({ id, quantities }) => [id, quantities.in_box]));
+  const items = entry.ingredients
+    .filter(({ gousto_uuid: id }) => !inBox || inBox.get(id))
+    .map(({ label, gousto_uuid: id }) => {
+      if (!inBox) return parseIngredient(plain(label));
+      return parseIngredient(`${plain(label).replace(/\s+x\s?\d+$/i, '')} x${inBox.get(id)}`);
+    });
+  const basics = (entry.basics ?? []).map(({ title }) => parseIngredient(plain(title)));
+  return {
+    title: plain(entry.title),
+    source: { name: 'Gousto', url },
+    serves: 2,
+    parts: [{ name: '', items }, ...(basics.length ? [{ name: 'From your cupboard', items: basics }] : [])],
+    method: steps([...(entry.cooking_instructions ?? [])].sort((a, b) => a.order - b.order).map(step => step.instruction)),
+  };
 }

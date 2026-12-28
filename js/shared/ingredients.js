@@ -54,6 +54,17 @@ export function parseIngredient(text) {
     rest = `${multiple[1]} ${multiple[3]}`;
   }
 
+  // Gousto's ways: "Natural yoghurt (80g)", "Tomato x2", and "1 80g natural yoghurt" for one pot of 80 g
+  const packs = rest.match(/^(\D.*?)\s+x\s?(\d+)$/i);
+  if (packs) rest = packs[1];
+  const sized = rest.match(/^(\D[^(]*?)\s*\((\d+(?:\.\d+)?)\s*([a-z]+)\)$/i);
+  if (sized && Object.hasOwn(UNITS, sized[3].toLowerCase())) {
+    return { name: sized[1], amount: Number(sized[2]) * Number(packs?.[2] ?? 1), unit: UNITS[sized[3].toLowerCase()], note: '' };
+  }
+  if (packs) return { name: rest, amount: Number(packs[2]), unit: '', note: '' };
+  const pot = rest.match(/^(\d+)\s+(\d+(?:\.\d+)?)\s?(g|kg|ml|l)\s+(.+)$/i);
+  if (pot) rest = `${pot[1] * pot[2]}${pot[3]} ${pot[4]}`;
+
   const found = rest.match(AMOUNT);
   if (found) {
     amount = value(found[3] ?? found[1]) + (found[2] && !found[3] ? value(found[2]) : 0);

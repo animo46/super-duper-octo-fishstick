@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseIngredient, ingredientKey, shoppingList, formatAmount } from '../js/shared/ingredients.js';
-import { recipeFromPage } from '../js/shared/recipe-page.js';
+import { goustoDetails, recipeFromGousto, recipeFromPage } from '../js/shared/recipe-page.js';
 
 test('reads written ingredients', () => {
   const cases = {
@@ -22,6 +22,9 @@ test('reads written ingredients', () => {
     '2 unit(s) Garlic Clove': ['Garlic Clove', 2, '', ''], // how HelloFresh writes them
     '1 sachet(s) Mixed Herbs': ['Mixed Herbs', 1, 'sachet', ''],
     '15 milliliter(s) Cider Vinegar': ['Cider Vinegar', 15, 'ml', ''],
+    'Natural yoghurt (80g)': ['Natural yoghurt', 80, 'g', ''], // how Gousto writes them
+    'Tomato x2': ['Tomato', 2, '', ''],
+    '1 80g natural yoghurt': ['natural yoghurt', 80, 'g', ''],
     '3 large eggs': ['large eggs', 3, '', ''],
   };
   for (const [text, [name, amount, unit, note]] of Object.entries(cases)) {
@@ -83,4 +86,26 @@ test('reads a recipe website', () => {
 test('says when a page has no recipe', () => {
   assert.equal(recipeFromPage('<p>Hello</p>', 'https://example.com'), null);
   assert.equal(recipeFromPage(page({ '@type': 'Article', name: 'x' }), 'https://example.com'), null);
+});
+
+test('reads a Gousto recipe', () => {
+  const url = 'https://www.gousto.co.uk/cookbook/chicken-recipes/tikka';
+  assert.equal(goustoDetails(url), 'https://production-api.gousto.co.uk/cmsreadbroker/v1/recipe/tikka');
+  assert.equal(goustoDetails('https://www.example.com/cookbook/recipes/tikka'), null);
+  const pack = (id, inBox) => ({ id, quantities: { in_box: inBox } });
+  const found = recipeFromGousto({ data: { entry: {
+    title: 'Tikka ',
+    ingredients: [
+      { label: 'Tomato x2', gousto_uuid: 'a' },
+      { label: 'Diced chicken (125g) x0', gousto_uuid: 'b' },
+      { label: 'Diced chicken (250g)', gousto_uuid: 'c' },
+    ],
+    basics: [{ title: 'Salt' }],
+    cooking_instructions: [{ order: 2, instruction: '<p>Eat</p>' }, { order: 1, instruction: '<p>Cook</p>' }],
+    portion_sizes: [{ portions: 1, ingredients_skus: [pack('b', 1)] }, { portions: 2, ingredients_skus: [pack('a', 2), pack('c', 1)] }],
+  } } }, url);
+  assert.deepEqual(found.parts[0].items.map(i => [i.name, i.amount, i.unit]), [['Tomato', 2, ''], ['Diced chicken', 250, 'g']]);
+  assert.equal(found.parts[1].items[0].name, 'Salt');
+  assert.deepEqual(found.method, ['Cook', 'Eat']);
+  assert.equal(recipeFromGousto({ errors: [{}] }, url), null);
 });
