@@ -108,4 +108,6 @@ input.text:focus, textarea:focus { outline: 0; box-shadow: 0 0 0 3px var(--focus
 .steps { margin: 0; padding-left: 1.3em; }
 .steps li + li { margin-top: 6px; }
 .steps li::marker { font-weight: 900; }
+.link-row .link-btn { display: inline-flex; align-items: center; }
 .link-row { display: flex; flex-wrap: wrap; gap: 0 16px; margin-left: -8px; }
+.sr-only:focus-visible + .btn { outline: 3px solid var(--ink); outline-offset: 2px; box-shadow: var(--focus-ring); }

@@ -1,6 +1,6 @@
 // Works offline, such as in a shop with no signal. Bump VERSION whenever a file in SHELL changes, or installed copies
 // keep the old ones.
-const VERSION = 'v1';
+const VERSION = 'v2';
 const CACHE = `recipes-${VERSION}`;
 
 const SHELL = [
@@ -16,6 +16,7 @@ const SHELL = [
   'images/apple-touch-icon.png',
   'js/app.js',
   'js/shared/aisles.js',
+  'js/shared/backup.js',
   'js/shared/dom.js',
   'js/shared/icons.js',
   'js/shared/ingredients.js',

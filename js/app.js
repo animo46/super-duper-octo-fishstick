@@ -4,7 +4,8 @@ import { h, icon, confirmBox } from './shared/dom.js';
 import { formatAmount, ingredientKey, parseIngredient, scaled, shoppingList } from './shared/ingredients.js';
 import { byAisle } from './shared/aisles.js';
 import { recipeFromText } from './shared/recipe-text.js';
-import { change, deleteRecipe, mealFor, meals, recipeById, removeMeal, saveRecipe, saved, setMeal } from './shared/store.js';
+import { backupText, recipesFromBackup } from './shared/backup.js';
+import { change, deleteRecipe, importRecipes, mealFor, meals, recipeById, removeMeal, saveRecipe, saved, setMeal } from './shared/store.js';
 
 const main = document.querySelector('main');
 const NOT_SAVED = 'This couldn’t be saved. Your browser may be in private mode or out of space.';
@@ -36,7 +37,8 @@ function weekScreen() {
   if (!recipes.length) {
     return [top('This week'),
       h('p', {}, 'Add the recipes you like to cook. Then pick the week’s meals, and your shopping list writes itself.'),
-      h('a', { class: 'btn btn-primary', href: '#add' }, 'Add your first recipe', icon('arrow'))];
+      h('a', { class: 'btn btn-primary', href: '#add' }, 'Add your first recipe', icon('arrow')),
+      h('a', { class: 'btn', href: '#move' }, 'Import from another phone')];
   }
 
   const cooking = h('section', { class: 'stack' }, label('Cooking'),
@@ -116,6 +118,7 @@ function chooseScreen() {
   }, icon('search'));
   draw();
   return [top('Choose recipes', '', button, addButton()), input, holder,
+    h('div', { class: 'link-row' }, h('a', { class: 'link-btn', href: '#move' }, 'Export or import recipes')),
     h('div', { class: 'foot stuck' }, h('a', { class: 'btn btn-primary', href: '#' }, 'Done'))];
 }
 
@@ -304,9 +307,61 @@ function editScreen() {
   return [top(recipe.id ? 'Edit recipe' : recipe.parts[0].items.length ? 'Check it' : 'Type it in', recipe.id ? `recipe/${recipe.id}` : 'add'), form];
 }
 
+// ---------- Export and import ----------
+
+const count = n => `${n} ${n === 1 ? 'recipe' : 'recipes'}`;
+
+function moveScreen() {
+  const { recipes } = saved();
+  const sent = h('p', { role: 'status' });
+  const got = h('p', { role: 'status' });
+  const file = h('input', {
+    class: 'sr-only', type: 'file', id: 'file', accept: '.json,.txt,application/json,text/plain', onchange: async () => {
+      const [chosen] = file.files;
+      if (!chosen) return;
+      const imported = recipesFromBackup(await chosen.text().catch(() => ''));
+      file.value = ''; // so the same file can be chosen again
+      const counts = imported?.length ? importRecipes(imported) : null;
+      got.className = counts ? '' : 'error';
+      if (!imported?.length) got.textContent = 'There are no recipes in that file. Choose the one you exported.';
+      else if (!counts) got.textContent = NOT_SAVED;
+      else if (!counts.added && !counts.updated) got.textContent = 'You already have all of these.';
+      else got.textContent = [counts.added && `${count(counts.added)} added`, counts.updated && `${count(counts.updated)} updated`].filter(Boolean).join(', ') + '.';
+    },
+  });
+  return [top('Export or import', recipes.length ? 'choose' : ''),
+    recipes.length > 0 && h('section', { class: 'stack' }, h('h2', {}, 'Export'),
+      h('p', {}, `Makes one file of your ${count(recipes.length)}. Send it to your other phone, or keep it as a backup.`),
+      h('button', { class: 'btn btn-primary', type: 'button', onclick: async () => { sent.textContent = await sendFile(backupText(saved().recipes)); } }, 'Export recipes'), sent),
+    h('section', { class: 'stack' }, h('h2', {}, 'Import'),
+      h('p', {}, 'Open this page on the other phone and choose the file. It adds to the recipes there and removes none.'),
+      file, h('label', { class: 'btn', for: 'file' }, 'Choose file'), got)];
+}
+
+/** Opens the phone's share sheet with the file, or downloads it where there isn't one. What to tell the person. */
+async function sendFile(text) {
+  const date = new Date();
+  const name = `recipes-${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  // Some phones only share a .txt
+  const file = [new File([text], `${name}.json`, { type: 'application/json' }), new File([text], `${name}.txt`, { type: 'text/plain' })]
+    .find(f => navigator.canShare?.({ files: [f] }));
+  if (file && matchMedia('(pointer: coarse)').matches) {
+    try {
+      await navigator.share({ files: [file] });
+      return '';
+    } catch (error) {
+      if (error.name === 'AbortError') return ''; // they closed the share sheet
+    }
+  }
+  const link = h('a', { href: URL.createObjectURL(new Blob([text], { type: 'application/json' })), download: `${name}.json` });
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+  return 'Saved to your downloads.';
+}
+
 // ---------- Which screen ----------
 
-const SCREENS = { '': weekScreen, choose: chooseScreen, add: addScreen, scan: () => textScreen('scan'), paste: () => textScreen('paste'), edit: editScreen, recipe: recipeScreen };
+const SCREENS = { '': weekScreen, choose: chooseScreen, add: addScreen, scan: () => textScreen('scan'), paste: () => textScreen('paste'), edit: editScreen, recipe: recipeScreen, move: moveScreen };
 
 function show() {
   const [name, id] = location.hash.slice(1).split('/');

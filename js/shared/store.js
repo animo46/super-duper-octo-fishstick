@@ -1,5 +1,7 @@
 // Everything saved, in this browser: the recipes, the week's meals, and what's ticked or added on the shopping list.
 
+import { merged } from './backup.js';
+
 const KEY = 'recipes:data';
 const EMPTY = { recipes: [], week: [], ticked: [], extras: [] };
 
@@ -35,9 +37,10 @@ export const removeMeal = id => change(d => { d.week = d.week.filter(meal => mea
 
 export function saveRecipe(recipe) {
   const id = recipe.id ?? crypto.randomUUID();
+  const dated = { ...recipe, id, changed: Date.now() }; // so an import knows which copy is newer
   const ok = change(d => {
     const i = d.recipes.findIndex(r => r.id === id);
-    if (i >= 0) d.recipes[i] = { ...recipe, id }; else d.recipes.push({ ...recipe, id });
+    if (i >= 0) d.recipes[i] = dated; else d.recipes.push(dated);
   });
   return ok ? id : null;
 }
@@ -46,6 +49,17 @@ export const deleteRecipe = id => change(d => {
   d.recipes = d.recipes.filter(recipe => recipe.id !== id);
   d.week = d.week.filter(meal => meal.id !== id);
 });
+
+/** Adds the recipes from a backup. The counts of what changed, or null if the browser wouldn't keep them. */
+export function importRecipes(imported) {
+  let counts;
+  const ok = change(d => {
+    const { recipes, ...rest } = merged(d.recipes, imported);
+    d.recipes = recipes;
+    counts = rest;
+  });
+  return ok ? counts : null;
+}
 
 window.addEventListener('storage', event => {
   if (event.key !== KEY) return;

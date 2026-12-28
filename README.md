@@ -14,6 +14,7 @@ browser, on that device only.
 | `js/shared/recipe-text.js` | Reads a recipe out of scanned or pasted text |
 | `js/shared/ingredients.js` | Reads a written ingredient ("2 tbsp olive oil") and adds up the shopping list |
 | `js/shared/aisles.js` | Puts the list in shop order |
+| `js/shared/backup.js` | Exports all the recipes as one file, and imports them |
 | `js/shared/store.js` | Saves everything in the browser |
 
 A website can't fetch another site's page, so a link alone can't bring a recipe in: the text is pasted.
@@ -22,6 +23,7 @@ A website can't fetch another site's page, so a link alone can't bring a recipe 
 
 ```js
 {
+  id: '…', changed: 1798470000000, // when it was last saved
   title: 'Chicken tikka traybake',
   source: { name: 'HelloFresh', url: null },
   serves: 2,
