@@ -1,7 +1,7 @@
 # Recipes
 
 A phone-first library of recipes: add them from paper cards or websites, pick the week's meals, and get one shopping
-list. Plain HTML, CSS and ES modules, with no build step, no dependencies and no server. Everything is saved in the
+list. Plain HTML, CSS and ES modules, with no build step, no packages to install and no server. Everything is saved in the
 browser, on that device only.
 
 - Run it with `npm run serve` (http://localhost:8000).
@@ -12,11 +12,16 @@ browser, on that device only.
 | --- | --- |
 | `js/app.js` | The screens |
 | `js/shared/recipe-text.js` | Reads a recipe out of scanned or pasted text |
+| `js/shared/photo.js` | Reads the text in a photo of a card, on the phone, with Tesseract (`vendor/tesseract`) |
+| `js/shared/card-lines.js` | Puts the words found in a photo back into rows of ingredients and amounts |
+| `js/shared/crop-box.js` | The box to drag around the ingredients in a photo |
 | `js/shared/ingredients.js` | Reads a written ingredient ("2 tbsp olive oil") and adds up the shopping list |
 | `js/shared/aisles.js` | Puts the list in shop order |
 | `js/shared/backup.js` | Exports all the recipes as one file, and imports them |
 | `js/shared/settings.js` | The settings, and `apply-settings.js` puts them on the page before it's drawn |
 | `js/shared/store.js` | Saves everything in the browser |
+
+Photos are read on the phone and never sent anywhere. The reader is about 5 MB, fetched the first time it's used.
 
 A website can't fetch another site's page, so a link alone can't bring a recipe in: the text is pasted.
 

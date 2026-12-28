@@ -21,6 +21,8 @@ for (const [unit, spellings] of Object.entries({
   pack: 'pack packs packet packets',
   sachet: 'sachet sachets',
   pot: 'pot pots',
+  block: 'block blocks',
+  bag: 'bag bags',
   jar: 'jar jars',
   bunch: 'bunch bunches',
   handful: 'handful handfuls',
@@ -78,6 +80,12 @@ export function parseIngredient(text) {
   if (found) {
     amount = value(found[3] ?? found[1]) + (found[2] && !found[3] ? value(found[2]) : 0);
     rest = rest.slice(found[0].length);
+  }
+  // "1 small pack potatoes": a pack, with its size as a note
+  const packSize = amount === null ? null : rest.match(/^(small|medium|large)\s+(?=(?:pack|pot|bag|bunch|tin|jar|sachet|block)s?\s)/i);
+  if (packSize) {
+    size = packSize[1].toLowerCase();
+    rest = rest.slice(packSize[0].length);
   }
   const word = rest.match(/^([a-z]+)\.?(?=\s|$)/i);
   const known = word && Object.hasOwn(UNITS, word[1].toLowerCase()) && UNITS[word[1].toLowerCase()];
@@ -159,7 +167,7 @@ function largerUnit(unit, amount) {
   return { amount, unit };
 }
 
-const PLURAL = { tin: 'tins', pack: 'packs', sachet: 'sachets', pot: 'pots', jar: 'jars', bunch: 'bunches', cup: 'cups',
+const PLURAL = { tin: 'tins', pack: 'packs', sachet: 'sachets', pot: 'pots', block: 'blocks', bag: 'bags', jar: 'jars', bunch: 'bunches', cup: 'cups',
   handful: 'handfuls', pinch: 'pinches', slice: 'slices', rasher: 'rashers' };
 
 /** An amount as written on the list: "1.5 kg", "2 tins", "½". */

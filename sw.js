@@ -1,7 +1,10 @@
 // Works offline, such as in a shop with no signal. Bump VERSION whenever a file in SHELL changes, or installed copies
 // keep the old ones.
-const VERSION = 'v2';
+const VERSION = 'v3';
 const CACHE = `recipes-${VERSION}`;
+// What reads photos is about 5 MB, so it's kept from when it's first used, and past new versions of the app. Change this
+// name when anything in vendor/tesseract changes.
+const READER = 'reader-7.0.0';
 
 const SHELL = [
   './',
@@ -18,9 +21,12 @@ const SHELL = [
   'js/shared/aisles.js',
   'js/shared/apply-settings.js',
   'js/shared/backup.js',
+  'js/shared/card-lines.js',
+  'js/shared/crop-box.js',
   'js/shared/dom.js',
   'js/shared/icons.js',
   'js/shared/ingredients.js',
+  'js/shared/photo.js',
   'js/shared/recipe-text.js',
   'js/shared/settings.js',
   'js/shared/store.js',
@@ -33,11 +39,21 @@ self.addEventListener('install', event => {
 
 self.addEventListener('activate', event => {
   event.waitUntil(caches.keys()
-    .then(keys => Promise.all(keys.filter(key => key.startsWith('recipes-') && key !== CACHE).map(key => caches.delete(key))))
+    .then(keys => Promise.all(keys.filter(key => /^(recipes|reader)-/.test(key) && key !== CACHE && key !== READER).map(key => caches.delete(key))))
     .then(() => self.clients.claim()));
 });
 
 self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET' || new URL(event.request.url).origin !== location.origin) return;
+  if (event.request.url.includes('/vendor/tesseract/')) {
+    event.respondWith(caches.open(READER).then(async cache => {
+      const hit = await cache.match(event.request);
+      if (hit) return hit;
+      const response = await fetch(event.request);
+      if (response.ok) event.waitUntil(cache.put(event.request, response.clone()).catch(() => {})); // no space: it's fetched again next time
+      return response;
+    }));
+    return;
+  }
   event.respondWith(caches.open(CACHE).then(cache => cache.match(event.request, { ignoreSearch: true })).then(hit => hit ?? fetch(event.request)));
 });
