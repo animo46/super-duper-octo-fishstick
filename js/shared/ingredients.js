@@ -23,6 +23,8 @@ for (const [unit, spellings] of Object.entries({
   handful: 'handful handfuls',
   pinch: 'pinch pinches',
   slice: 'slice slices',
+  rasher: 'rasher rashers',
+  '': 'unit units', // HelloFresh's word for a plain number
 })) for (const spelling of spellings.split(' ')) UNITS[spelling] = unit;
 
 // Units that add together: how many of the first in each
@@ -39,7 +41,7 @@ const value = text => {
 /** "2 tbsp olive oil, plus extra" as { name, amount, unit, note }. For a range ("2-3") it takes the larger, to be sure
  *  there's enough. `amount` is null where none is written. */
 export function parseIngredient(text) {
-  let rest = String(text).replace(/\s+/g, ' ').trim().replace(/^[•*·-]\s*/, '')
+  let rest = String(text).replace(/(\w)\(s\)/g, '$1').replace(/\s+/g, ' ').trim().replace(/^[•*·-]\s*/, '')
     .replace(/(\d)?\s*([½⅓⅔¼¾⅛⅜⅝⅞])/g, (_, whole, f) => `${Number(whole ?? 0) + FRACTIONS[f]} `);
   let amount = null;
   let unit = '';
@@ -59,7 +61,7 @@ export function parseIngredient(text) {
   }
   const word = rest.match(/^([a-z]+)\.?(?=\s|$)/i);
   const known = word && Object.hasOwn(UNITS, word[1].toLowerCase()) && UNITS[word[1].toLowerCase()];
-  if (known && rest.length > word[0].length && (amount !== null || ['pinch', 'handful', 'bunch'].includes(known))) {
+  if (typeof known === 'string' && rest.length > word[0].length && (amount !== null || ['pinch', 'handful', 'bunch'].includes(known))) {
     amount ??= 1;
     unit = known;
     rest = rest.slice(word[0].length).trim();
@@ -133,7 +135,7 @@ function largerUnit(unit, amount) {
 }
 
 const PLURAL = { tin: 'tins', pack: 'packs', sachet: 'sachets', pot: 'pots', jar: 'jars', bunch: 'bunches', cup: 'cups',
-  handful: 'handfuls', pinch: 'pinches', slice: 'slices' };
+  handful: 'handfuls', pinch: 'pinches', slice: 'slices', rasher: 'rashers' };
 
 /** An amount as written on the list: "1.5 kg", "2 tins", "½". */
 export function formatAmount({ amount, unit }) {

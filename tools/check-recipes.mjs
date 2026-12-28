@@ -19,6 +19,9 @@ test('reads written ingredients', () => {
     'salt and pepper': ['salt and pepper', null, '', ''],
     '1 bunch of mint': ['mint', 1, 'bunch', ''],
     '• 1.5 kg beef brisket': ['beef brisket', 1.5, 'kg', ''],
+    '2 unit(s) Garlic Clove': ['Garlic Clove', 2, '', ''], // how HelloFresh writes them
+    '1 sachet(s) Mixed Herbs': ['Mixed Herbs', 1, 'sachet', ''],
+    '15 milliliter(s) Cider Vinegar': ['Cider Vinegar', 15, 'ml', ''],
     '3 large eggs': ['large eggs', 3, '', ''],
   };
   for (const [text, [name, amount, unit, note]] of Object.entries(cases)) {
