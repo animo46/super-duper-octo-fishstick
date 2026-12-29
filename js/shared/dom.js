@@ -6,7 +6,7 @@ export function h(tag, attributes = {}, ...children) {
   for (const [name, value] of Object.entries(attributes)) {
     if (name.startsWith('on')) el.addEventListener(name.slice(2), value);
     else if (name === 'style') for (const [key, v] of Object.entries(value)) el.style.setProperty(key, v);
-    else if (['value', 'checked', 'hidden'].includes(name)) el[name] = value;
+    else if (['value', 'checked', 'hidden', 'selected'].includes(name)) el[name] = value;
     else if (value !== false && value !== null && value !== undefined) el.setAttribute(name, value === true ? '' : value);
   }
   el.append(...children.flat().filter(child => child !== null && child !== undefined && child !== false));

@@ -1,5 +1,5 @@
 // The settings, kept in this browser: { theme: 'light' | 'dark', text: 'large', people: 1 to 4, sections: true,
-// ticked: 'last', cupboard: false, awake: true }. Only what differs from the defaults is kept.
+// ticked: 'last', cupboard: false, awake: true, order: one of ORDERS in find-recipes.js }. Only what differs from the defaults is kept.
 // js/shared/apply-settings.js puts the look of the app on the page.
 
 const KEY = 'recipes:settings';

@@ -1,9 +1,9 @@
-// Everything saved, in this browser: the recipes, the week's meals, and what's ticked or added on the shopping list.
+// Everything saved, in this browser: the recipes, the favourites, the week's meals, and what's ticked or added on the shopping list.
 
 import { merged } from './backup.js';
 
 const KEY = 'recipes:data';
-const EMPTY = { recipes: [], week: [], ticked: [], extras: [] };
+const EMPTY = { recipes: [], favourites: [], week: [], ticked: [], extras: [] };
 
 function read() {
   try { return { ...structuredClone(EMPTY), ...JSON.parse(localStorage.getItem(KEY)) }; } catch { return structuredClone(EMPTY); }
@@ -23,6 +23,7 @@ export function change(edit) {
 
 export const saved = () => data;
 export const recipeById = id => data.recipes.find(recipe => recipe.id === id);
+export const isFavourite = id => data.favourites.includes(id);
 export const mealFor = id => data.week.find(meal => meal.id === id);
 
 /** The week's meals with their recipes, for shoppingList. */
@@ -34,6 +35,11 @@ export const setMeal = (id, people) => change(d => {
 });
 
 export const removeMeal = id => change(d => { d.week = d.week.filter(meal => meal.id !== id); });
+
+export const setFavourite = (id, on) => change(d => {
+  d.favourites = d.favourites.filter(favourite => favourite !== id);
+  if (on) d.favourites.push(id);
+});
 
 export function saveRecipe(recipe) {
   const id = recipe.id ?? crypto.randomUUID();
@@ -47,16 +53,19 @@ export function saveRecipe(recipe) {
 
 export const deleteRecipe = id => change(d => {
   d.recipes = d.recipes.filter(recipe => recipe.id !== id);
+  d.favourites = d.favourites.filter(favourite => favourite !== id);
   d.week = d.week.filter(meal => meal.id !== id);
 });
 
-/** Adds the recipes from a backup. The counts of what changed, or null if the browser wouldn't keep them. */
-export function importRecipes(imported) {
+/** Adds the recipes and favourites from a backup. The counts of what changed, or null if the browser wouldn't keep them. */
+export function importRecipes(imported, favourites = []) {
   let counts;
   const ok = change(d => {
     const { recipes, ...rest } = merged(d.recipes, imported);
     d.recipes = recipes;
-    counts = rest;
+    const starred = [...new Set(favourites)].filter(id => !d.favourites.includes(id) && recipes.some(recipe => recipe.id === id));
+    d.favourites.push(...starred);
+    counts = { ...rest, starred: starred.length };
   });
   return ok ? counts : null;
 }

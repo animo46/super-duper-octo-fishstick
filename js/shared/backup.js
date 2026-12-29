@@ -2,11 +2,13 @@
 
 const FORMAT = 'recipes-backup';
 
-export const backupText = recipes => JSON.stringify({ format: FORMAT, version: 1, recipes }, null, 1);
+export const backupText = (recipes, favourites = []) => JSON.stringify({ format: FORMAT, version: 1, recipes, favourites }, null, 1);
 
 const text = (value, most = 500) => (typeof value === 'string' ? value.slice(0, most) : '');
 const number = value => (Number.isFinite(value) && value > 0 ? value : null);
 const list = value => (Array.isArray(value) ? value : []);
+
+const cleanId = id => text(id, 100).replace(/[^\w-]/g, '');
 
 // The file could have been changed by hand, so each recipe is built again from only what the app knows
 function cleaned(recipe) {
@@ -17,12 +19,13 @@ function cleaned(recipe) {
   })).filter(part => part.items.length);
   if (!text(recipe?.title) || !text(recipe?.id) || !parts.length) return null;
   return {
-    id: text(recipe.id, 100).replace(/[^\w-]/g, ''),
+    id: cleanId(recipe.id),
     changed: number(recipe.changed) ?? 0,
     title: text(recipe.title),
     source: { name: text(recipe.source?.name, 100) || 'Other', url: text(recipe.source?.url, 2000) || null },
     serves: number(recipe.serves),
     parts,
+    ...(Array.isArray(recipe.categories) && { categories: recipe.categories.slice(0, 20).map(name => text(name, 40).trim()).filter(Boolean) }),
     method: list(recipe.method).map(step => text(step, 5000)).filter(Boolean),
   };
 }
@@ -34,7 +37,13 @@ export function recipesFromBackup(file) {
   return data?.format === FORMAT && Array.isArray(data.recipes) ? data.recipes.map(cleaned).filter(recipe => recipe?.id) : null;
 }
 
-/** Adds imported recipes to those here. Where both have a recipe, the one changed last is kept; none are removed. */
+/** The ids of the favourites in a backup file's text. Files from before there were favourites have none. */
+export function favouritesFromBackup(file) {
+  try { return list(JSON.parse(file).favourites).map(cleanId).filter(Boolean); } catch { return []; }
+}
+
+/** Adds imported recipes to those here. Where both have a recipe, the one changed last is kept; none are removed.
+ *  Categories chosen here stay if the imported copy has none. */
 export function merged(here, imported) {
   const all = new Map(here.map(recipe => [recipe.id, recipe]));
   let added = 0;
@@ -43,7 +52,7 @@ export function merged(here, imported) {
     const mine = all.get(recipe.id);
     if (mine && (mine.changed ?? 0) >= recipe.changed) continue;
     if (mine) updated++; else added++;
-    all.set(recipe.id, recipe);
+    all.set(recipe.id, mine?.categories && !recipe.categories ? { ...recipe, categories: mine.categories } : recipe);
   }
   return { recipes: [...all.values()], added, updated };
 }
