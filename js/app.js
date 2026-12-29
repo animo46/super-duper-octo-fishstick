@@ -6,6 +6,7 @@ import { AISLE_NAMES, aisle, byAisle } from './shared/aisles.js';
 import { CATEGORIES, categoriesIn, categoriesOf, guessed } from './shared/categories.js';
 import { ORDERS, ordered, search, suggestions, using } from './shared/find-recipes.js';
 import { suggestBox } from './shared/suggest-box.js';
+import { batches, stillToBuy } from './shared/shop-text.js';
 import { recipeFromText } from './shared/recipe-text.js';
 import { cropBox } from './shared/crop-box.js';
 import { cutOut, openPhoto, readPhoto, turned } from './shared/photo.js';
@@ -96,7 +97,8 @@ function weekScreen() {
         show();
         main.querySelector('.add-line input').focus();
       },
-    }, h('div', { class: 'add-line' }, extra, h('button', { class: 'btn' }, 'Add'))));
+    }, h('div', { class: 'add-line' }, extra, h('button', { class: 'btn' }, 'Add'))),
+    list.length + extras.length > 0 && shopCopy(list, extras));
 
   return [top('This week', undefined, addButton(), menuButton()), cooking, buying,
     (chosen.length > 0 || extras.length > 0) && h('div', { class: 'foot' }, h('button', {
@@ -106,6 +108,46 @@ function weekScreen() {
         show();
       },
     }, 'Start a new week'))];
+}
+
+/** A button that copies what's still to buy, to paste into Sainsbury's. Long lists go in batches it can take. */
+function shopCopy(list, extras) {
+  let next = 0; // the batch the button copies next
+  const said = h('p', { role: 'status' });
+  const button = h('button', {
+    class: 'btn', type: 'button', onclick: async () => {
+      const parts = batches(stillToBuy(list, extras, saved().ticked));
+      said.className = '';
+      if (!parts.length) { said.textContent = 'Everything’s ticked, so there’s nothing left to copy.'; return; }
+      if (next >= parts.length) next = 0;
+      const text = parts[next];
+      const lines = text.split('\n').length;
+      if (!await copyText(text)) { said.className = 'error'; said.textContent = 'This browser wouldn’t copy it.'; return; }
+      const items = `${lines} ${lines === 1 ? 'item' : 'items'}`;
+      said.textContent = parts.length === 1
+        ? `Copied ${items}, one per line. In Sainsbury’s, paste them into the search for several items, or into a SmartList.`
+        : `Copied ${items} (part ${next + 1} of ${parts.length}: Sainsbury’s takes 60 at a time). ${next + 1 < parts.length ? 'Paste them, then come back for the rest.' : 'That’s the last of them.'}`;
+      next++;
+      button.lastChild.textContent = next < parts.length ? `Copy the next ${parts[next].split('\n').length}` : 'Copy for Sainsbury’s';
+    },
+  }, icon('copy'), h('span', {}, 'Copy for Sainsbury’s'));
+  return h('div', { class: 'stack', style: { 'margin-top': '20px' } }, button, said);
+}
+
+/** Puts text on the clipboard. False if the browser wouldn't. */
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    // Older browsers: the selection way
+    const box = h('textarea', { readonly: true, style: { position: 'fixed', opacity: '0' } }, text);
+    document.body.append(box);
+    box.select();
+    const done = document.execCommand?.('copy') ?? false;
+    box.remove();
+    return done;
+  }
 }
 
 /** The list as rows, in shop order, with headings and ticked things last if the settings say so. */

@@ -1,6 +1,6 @@
 // Works offline, such as in a shop with no signal. Bump VERSION whenever a file in SHELL changes, or installed copies
 // keep the old ones.
-const VERSION = 'v5';
+const VERSION = 'v6';
 const CACHE = `recipes-${VERSION}`;
 // What reads photos is about 5 MB, so it's kept from when it's first used, and past new versions of the app. Change this
 // name when anything in vendor/tesseract changes.
@@ -31,6 +31,7 @@ const SHELL = [
   'js/shared/photo.js',
   'js/shared/recipe-text.js',
   'js/shared/settings.js',
+  'js/shared/shop-text.js',
   'js/shared/store.js',
   'js/shared/suggest-box.js',
 ];
