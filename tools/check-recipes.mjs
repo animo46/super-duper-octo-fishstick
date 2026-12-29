@@ -206,7 +206,7 @@ test('keeps categories and favourites through an export', () => {
 
 test('guesses the kind of dish from its name', () => {
   for (const [title, kind] of [['Cauliflower Cheese with Salad', 'Bakes and pies'], ['Pav Bhaji with Chilli Brioche', 'Curries'], ['Roasted Cauliflower with Lentil Dal', 'Curries'],
-    ['Three-Bean Chilli', 'Mexican'], ['Macaroni Cheese', 'Pasta and gnocchi'], ['Peanut Tofu Pad Thai', 'Rice and noodles'], ['Seared Steak', undefined]]) {
+    ['Three-Bean Chilli', 'Mexican'], ['Macaroni Cheese', 'Pasta and gnocchi'], ['Peanut Tofu Pad Thai', 'Rice and noodles'], ['Kids’ Fish Finger Wraps', 'Children’s food'], ['Seared Steak', undefined]]) {
     assert.equal(categoriesOf({ title })[0], kind, title);
   }
   assert.deepEqual(categoriesOf({ title: 'Lentil Dal', categories: [] }), []); // unticked by hand
