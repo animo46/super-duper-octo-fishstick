@@ -11,6 +11,7 @@ export const ICONS = {
   close: svg('<path d="M6 6l12 12M18 6 6 18"/>'),
   search: svg('<circle cx="10" cy="10" r="6"/><path d="M14.7 14.7 20.5 20.5"/>'),
   plus: svg('<path d="M12 5v14M5 12h14"/>'),
+  tick: svg('<path d="M4.5 12.5l5 5L20 7"/>'),
   camera: svg('<path d="M3 7.5h4l2-3h6l2 3h4v12H3z"/><circle cx="12" cy="13" r="3"/>'),
   copy: svg('<path d="M8.5 8.5h11v11h-11zM15.5 4.5h-11v11"/>'),
   menu: svg('<path d="M4 6h16M4 12h16M4 18h16"/>'),

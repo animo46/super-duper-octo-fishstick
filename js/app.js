@@ -1,7 +1,7 @@
 // The app: one page, with a screen for each address after the #.
 
 import { h, icon, confirmBox } from './shared/dom.js';
-import { CUPBOARD_PART, formatAmount, parseIngredient, scaled, shoppingList } from './shared/ingredients.js';
+import { CUPBOARD_PART, formatAmount, ingredientKey, parseIngredient, scaled, shoppingList } from './shared/ingredients.js';
 import { AISLE_NAMES, aisle, byAisle } from './shared/aisles.js';
 import { CATEGORIES, categoriesIn, categoriesOf, guessed } from './shared/categories.js';
 import { ORDERS, ordered, search, suggestions, using } from './shared/find-recipes.js';
@@ -63,10 +63,10 @@ function openMenu() {
 function weekScreen() {
   const chosen = meals();
   const settings = getSettings();
-  const wanted = settings.cupboard === false
-    ? chosen.map(meal => ({ ...meal, recipe: { ...meal.recipe, parts: meal.recipe.parts.filter(part => part.name !== CUPBOARD_PART) } }))
-    : chosen;
-  const list = shoppingList(wanted).sort(byAisle);
+  // Cupboard things are listed apart, and never go on the shopping list
+  const only = cupboard => chosen.map(meal => ({ ...meal, recipe: { ...meal.recipe, parts: meal.recipe.parts.filter(part => (part.name === CUPBOARD_PART) === cupboard) } }));
+  const list = shoppingList(only(false)).sort(byAisle);
+  const basics = shoppingList(only(true)).sort((a, b) => a.name.localeCompare(b.name));
   const { extras, recipes } = saved();
 
   if (!recipes.length) {
@@ -100,7 +100,7 @@ function weekScreen() {
     }, h('div', { class: 'add-line' }, extra, h('button', { class: 'btn' }, 'Add'))),
     list.length + extras.length > 0 && shopCopy(list, extras));
 
-  return [top('This week', undefined, addButton(), menuButton()), cooking, buying,
+  return [top('This week', undefined, addButton(), menuButton()), cooking, buying, basics.length > 0 && cupboardList(basics, extras),
     (chosen.length > 0 || extras.length > 0) && h('div', { class: 'foot' }, h('button', {
       class: 'btn', type: 'button', onclick: async () => {
         if (!await confirmBox('Clear this week’s meals and shopping list?', 'Clear')) return;
@@ -108,6 +108,25 @@ function weekScreen() {
         show();
       },
     }, 'Start a new week'))];
+}
+
+/** What the meals take from the cupboard. Running low on one? It can go on the shopping list. */
+function cupboardList(basics, extras) {
+  return h('section', { class: 'group' }, label(CUPBOARD_PART),
+    h('p', { class: 'note' }, 'Not on the shopping list. Tap + on anything you’re out of to add it.'),
+    h('ul', { class: 'rows shop' }, basics.map(entry => {
+      const added = extras.some(text => ingredientKey(text) === entry.key);
+      return h('li', {}, h('div', { class: 'row' },
+        h('span', { class: 'row-text' }, h('span', { class: 'row-name' }, entry.name), entry.from.length > 1 && h('span', { class: 'row-sub' }, entry.from.join(', '))),
+        h('span', { class: 'row-amount' }, entry.amounts.map(formatAmount).join(' + '))),
+      h('button', {
+        class: 'icon-btn', type: 'button', disabled: added, 'aria-label': added ? `${entry.name} is on the shopping list` : `Add ${entry.name} to the shopping list`, onclick: () => {
+          const text = entry.name.charAt(0).toUpperCase() + entry.name.slice(1);
+          change(d => { if (!d.extras.some(x => ingredientKey(x) === entry.key)) d.extras.push(text); });
+          show();
+        },
+      }, icon(added ? 'tick' : 'plus')));
+    })));
 }
 
 /** A button that copies what's still to buy, to paste into Sainsbury's. Long lists go in batches it can take. */
@@ -459,8 +478,19 @@ function editScreen() {
   };
   const partBox = part => {
     const name = text(part.name, { 'aria-label': 'Part of the dish', placeholder: 'Part, such as the sauce', autocapitalize: 'sentences' });
-    const items = h('div', { class: 'stack', style: { gap: '8px' } }, (part.items.length ? part.items : [{ name: '', amount: null, unit: '' }]).map(itemRow));
-    return h('section', { class: 'stack part', style: { gap: '8px' } }, name, items,
+    const cupboard = part.name === CUPBOARD_PART;
+    const items = h('div', { class: 'stack', style: { gap: '8px' } }, (part.items.length || cupboard ? part.items : [{ name: '', amount: null, unit: '' }]).map(itemRow));
+    // Tap the usual basics in, instead of typing them
+    const quick = cupboard && h('div', { class: 'chips wrap', role: 'group', 'aria-label': 'Add a basic' }, usualBasics().map(basic => h('button', {
+      class: 'chip', type: 'button', onclick: event => {
+        const row = itemRow({ name: basic, amount: null, unit: '' });
+        const empty = [...items.children].find(r => !r.querySelector('input').value.trim());
+        empty ? empty.replaceWith(row) : items.append(row);
+        event.currentTarget.remove();
+        row.querySelectorAll('input')[1].focus();
+      },
+    }, h('span', {}, `+ ${basic}`))));
+    return h('section', { class: 'stack part', style: { gap: '8px' } }, name, items, quick,
       h('button', {
         class: 'link-btn', type: 'button', style: { 'align-self': 'flex-start', 'margin-left': '-8px' }, onclick: () => {
           items.append(itemRow({ name: '', amount: null, unit: '' }));
@@ -469,6 +499,18 @@ function editScreen() {
       }, 'Add ingredient'));
   };
   const parts = h('div', { class: 'stack', style: { gap: '24px' } }, recipe.parts.map(partBox));
+  const hasCupboard = () => [...parts.children].some(section => section.querySelector(':scope > input').value.trim().toLowerCase() === CUPBOARD_PART.toLowerCase());
+  const addCupboard = h('button', {
+    class: 'btn', type: 'button', onclick: () => {
+      const box = partBox({ name: CUPBOARD_PART, items: [] });
+      parts.append(box);
+      toggleCupboard();
+      box.querySelector('.chip')?.focus();
+    },
+  }, icon('plus'), h('span', {}, 'From your cupboard'));
+  const toggleCupboard = () => { addCupboard.hidden = hasCupboard(); };
+  parts.addEventListener('input', toggleCupboard);
+  toggleCupboard();
 
   // Guessed from the name until one is ticked or unticked
   let picked = recipe.categories ?? null;
@@ -531,10 +573,31 @@ function editScreen() {
       h('div', { class: 'scanned-photo', tabindex: '0', role: 'group', 'aria-label': 'Photo of the card' }, h('img', { src: scanned.photo, alt: '' })),
       h('p', {}, 'Check the amounts against your photo. Fractions such as ½ are easy to misread.')),
     parts,
-    h('button', { class: 'btn', type: 'button', onclick: () => { const box = partBox({ name: '', items: [] }); parts.append(box); box.querySelector('input').focus(); } }, 'Add a part')),
+    h('div', { class: 'two' },
+      h('button', { class: 'btn', type: 'button', onclick: () => { const box = partBox({ name: '', items: [] }); parts.append(box); box.querySelector('input').focus(); } }, 'Add a part'),
+      addCupboard)),
   h('div', { class: 'foot' }, error, h('button', { class: 'btn btn-primary' }, 'Save recipe')));
 
   return [top(recipe.id ? 'Edit recipe' : recipe.parts[0].items.length ? 'Check it' : 'Type it in', recipe.id ? `recipe/${recipe.id}` : 'add'), form];
+}
+
+const BASICS = ['Olive oil', 'Salt', 'Pepper', 'Sugar', 'Butter', 'Vegetable oil', 'Plain flour', 'Honey'];
+
+/** The cupboard things your recipes use most, then the usual ones, eight in all. */
+function usualBasics() {
+  const seen = new Map();
+  for (const recipe of saved().recipes) {
+    for (const item of recipe.parts.filter(part => part.name === CUPBOARD_PART).flatMap(part => part.items)) {
+      const key = ingredientKey(item.name);
+      if (!key) continue;
+      const known = seen.get(key) ?? { name: item.name.charAt(0).toUpperCase() + item.name.slice(1), uses: 0 };
+      known.uses++;
+      seen.set(key, known);
+    }
+  }
+  const mine = [...seen.values()].sort((a, b) => b.uses - a.uses).map(({ name }) => name);
+  const keys = new Set();
+  return [...mine, ...BASICS].filter(name => !keys.has(ingredientKey(name)) && keys.add(ingredientKey(name))).slice(0, 8);
 }
 
 // ---------- Export and import ----------
@@ -615,7 +678,6 @@ function settingsScreen() {
     h('h2', { class: 'label setting-group' }, 'Shopping list'),
     toggle('sections', 'Group by shop section', 'Fruit and veg, chilled and so on', true, undefined),
     toggle('ticked', 'Move ticked items to the end', '', 'last', undefined),
-    toggle('cupboard', 'Include cupboard basics', 'Oil, salt and others listed under “From your cupboard”', undefined, false),
     canStayAwake && toggle('awake', 'Keep the screen on', 'While This week is open', true, undefined),
     recipes.length > 0 && [h('h2', { class: 'label setting-group' }, 'Your recipes'),
       h('button', {
