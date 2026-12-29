@@ -7,6 +7,7 @@ import { categoriesIn, categoriesOf } from '../js/shared/categories.js';
 import { ordered, search, suggestions, using } from '../js/shared/find-recipes.js';
 import { backupText, favouritesFromBackup, merged, recipesFromBackup } from '../js/shared/backup.js';
 import { boxes, cardRows, joinRows, mendAmount, mendName, rowLines } from '../js/shared/card-lines.js';
+import { batches, stillToBuy } from '../js/shared/shop-text.js';
 import { recipeFromText } from '../js/shared/recipe-text.js';
 
 test('reads written ingredients', () => {
@@ -236,6 +237,15 @@ test('sorts the recipes', () => {
   assert.deepEqual(titles(ordered(book, 'newest')), ['Veggie Pie', 'Pad Thai', 'Pea Risotto']);
   assert.deepEqual(titles(ordered(book, 'favourites', ['Veggie Pie'])), ['Veggie Pie', 'Pad Thai', 'Pea Risotto']);
   assert.deepEqual(titles(ordered(book, 'fewest')), ['Veggie Pie', 'Pea Risotto', 'Pad Thai']);
+});
+
+test('copies what is still to buy, a name to a line', () => {
+  const list = [{ key: 'cherry tomato', name: 'cherry tomatoes' }, { key: 'salt', name: 'Salt' }, { key: 'feta', name: 'Feta' }];
+  assert.deepEqual(stillToBuy(list, ['kitchen roll', 'Feta ', 'bin bags'], ['salt', 'extra:bin bags']), ['Cherry tomatoes', 'Feta', 'Kitchen roll']);
+  assert.deepEqual(stillToBuy([], [], []), []);
+  const many = Array.from({ length: 61 }, (_, i) => `Thing ${i}`);
+  assert.deepEqual(batches(many).map(text => text.split('\n').length), [60, 1]);
+  assert.deepEqual(batches([]), []);
 });
 
 test('puts right what a photo of a card misreads', () => {

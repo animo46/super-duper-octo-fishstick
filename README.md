@@ -18,6 +18,7 @@ browser, on that device only.
 | `js/shared/ingredients.js` | Reads a written ingredient ("2 tbsp olive oil") and adds up the shopping list |
 | `js/shared/categories.js` | Which kind of dish a recipe is, guessed from its name until one is chosen |
 | `js/shared/find-recipes.js` | Search, its suggestions, and sorting |
+| `js/shared/shop-text.js` | The unticked shopping list as text to paste into Sainsbury’s |
 | `js/shared/aisles.js` | Puts the list in shop order |
 | `js/shared/backup.js` | Exports all the recipes as one file, and imports them |
 | `js/shared/settings.js` | The settings, and `apply-settings.js` puts them on the page before it's drawn |
