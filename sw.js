@@ -1,6 +1,6 @@
 // Works offline, such as in a shop with no signal. Bump VERSION whenever a file in SHELL changes, or installed copies
 // keep the old ones.
-const VERSION = 'v6';
+const VERSION = 'v7';
 const CACHE = `recipes-${VERSION}`;
 // What reads photos is about 5 MB, so it's kept from when it's first used, and past new versions of the app. Change this
 // name when anything in vendor/tesseract changes.
