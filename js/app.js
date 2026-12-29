@@ -75,9 +75,9 @@ function weekScreen() {
   }
 
   const cooking = h('section', { class: 'stack' }, label('Cooking'),
-    chosen.map(({ recipe, people: number }) => h('div', { class: 'card meal', style: { '--edge': colour(recipe) } },
+    chosen.map(({ recipe }) => h('div', { class: 'card meal', style: { '--edge': colour(recipe) } },
       h('a', { class: 'card-main', href: `#recipe/${recipe.id}` },
-        h('span', { class: 'card-title' }, recipe.title), h('span', { class: 'card-sub' }, `For ${number}`)),
+        h('span', { class: 'card-title' }, recipe.title)),
       h('button', { class: 'icon-btn', type: 'button', 'aria-label': `Remove ${recipe.title}`, onclick: () => { removeMeal(recipe.id); show(); } }, icon('close')))),
     h('a', { class: 'btn', href: '#choose' }, 'Choose recipes'));
 
