@@ -17,5 +17,6 @@ export const ICONS = {
   list: svg('<path d="M9.5 6h11M9.5 12h11M9.5 18h11M4 6h.5M4 12h.5M4 18h.5"/>'),
   sliders: svg('<path d="M3 7h6M17 7h4M3 17h4M15 17h6"/><path d="M10.5 4.5h5v5h-5zM8.5 14.5h5v5h-5z"/>'),
   share: svg('<path d="M12 15V3.5M7 8.5l5-5 5 5M5 11.5v9h14v-9"/>'),
+  star: svg('<path stroke-width="2.5" d="M12.0 3.2L14.9 8.8 21.1 9.8 16.7 14.3 17.6 20.6 12.0 17.7 6.4 20.6 7.3 14.3 2.9 9.8 9.1 8.8z"/>'),
   pen: svg('<path d="M4 20l1-5L16 4l4 4L9 19z"/>'),
 };

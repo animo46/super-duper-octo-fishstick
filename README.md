@@ -16,6 +16,8 @@ browser, on that device only.
 | `js/shared/card-lines.js` | Puts the words found in a photo back into rows of ingredients and amounts |
 | `js/shared/crop-box.js` | The box to drag around the ingredients in a photo |
 | `js/shared/ingredients.js` | Reads a written ingredient ("2 tbsp olive oil") and adds up the shopping list |
+| `js/shared/categories.js` | Which kind of dish a recipe is, guessed from its name until one is chosen |
+| `js/shared/find-recipes.js` | Search, its suggestions, and sorting |
 | `js/shared/aisles.js` | Puts the list in shop order |
 | `js/shared/backup.js` | Exports all the recipes as one file, and imports them |
 | `js/shared/settings.js` | The settings, and `apply-settings.js` puts them on the page before it's drawn |
@@ -34,6 +36,7 @@ A website can't fetch another site's page, so a link alone can't bring a recipe 
   source: { name: 'HelloFresh', url: null },
   serves: 2,
   parts: [{ name: 'Mint yoghurt sauce', items: [{ name: 'natural yoghurt', amount: 150, unit: 'g', note: '' }] }],
+  categories: ['Bakes and pies'], // only once someone has chosen them; until then they're guessed from the title
   method: ['Heat the oven…'], // stored, but not shown in the app
 }
 ```

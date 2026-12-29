@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { aisle } from '../js/shared/aisles.js';
 import { parseIngredient, ingredientKey, shoppingList, formatAmount } from '../js/shared/ingredients.js';
-import { backupText, merged, recipesFromBackup } from '../js/shared/backup.js';
+import { categoriesIn, categoriesOf } from '../js/shared/categories.js';
+import { ordered, search, suggestions, using } from '../js/shared/find-recipes.js';
+import { backupText, favouritesFromBackup, merged, recipesFromBackup } from '../js/shared/backup.js';
 import { boxes, cardRows, joinRows, mendAmount, mendName, rowLines } from '../js/shared/card-lines.js';
 import { recipeFromText } from '../js/shared/recipe-text.js';
 
@@ -187,6 +189,53 @@ test('an import adds, keeps the newer copy and removes nothing', () => {
   const { recipes, added, updated } = merged([at('a', 5), at('b', 5), at('c', 5)], [at('a', 9), at('b', 2), at('d', 1)]);
   assert.deepEqual(recipes, [at('a', 9), at('b', 5), at('c', 5), at('d', 1)]);
   assert.deepEqual([added, updated], [1, 1]);
+});
+
+test('keeps categories and favourites through an export', () => {
+  const recipe = { id: 'a', changed: 1, title: 'Pie', source: { name: 'Other', url: null }, serves: 2, parts: [{ name: '', items: [parseIngredient('salt')] }], categories: ['Sunday'], method: [] };
+  const file = backupText([recipe], ['a']);
+  assert.deepEqual(recipesFromBackup(file), [recipe]);
+  assert.deepEqual(favouritesFromBackup(file), ['a']);
+  assert.deepEqual(favouritesFromBackup('{"format":"recipes-backup","version":1,"recipes":[]}'), []);
+  assert.deepEqual(favouritesFromBackup('nonsense'), []);
+  // A corrected copy from elsewhere doesn't undo the categories chosen here
+  const { categories, ...plain } = recipe;
+  assert.deepEqual(merged([recipe], [{ ...plain, changed: 2 }]).recipes[0].categories, categories);
+});
+
+test('guesses the kind of dish from its name', () => {
+  for (const [title, kind] of [['Cauliflower Cheese with Salad', 'Bakes and pies'], ['Pav Bhaji with Chilli Brioche', 'Curries'], ['Roasted Cauliflower with Lentil Dal', 'Curries'],
+    ['Three-Bean Chilli', 'Mexican'], ['Macaroni Cheese', 'Pasta and gnocchi'], ['Peanut Tofu Pad Thai', 'Rice and noodles'], ['Seared Steak', undefined]]) {
+    assert.equal(categoriesOf({ title })[0], kind, title);
+  }
+  assert.deepEqual(categoriesOf({ title: 'Lentil Dal', categories: [] }), []); // unticked by hand
+  assert.deepEqual(categoriesIn([{ title: 'Penne' }, { title: 'x', categories: ['Sunday'] }, { title: 'Dal' }]), ['Curries', 'Pasta and gnocchi', 'Sunday']);
+});
+
+const book = [['Pea Risotto', 'peas', 'crème fraîche'], ['Pad Thai', 'roasted peanuts', 'sweet potatoes', '2 eggs'], ['Veggie Pie', 'peas']]
+  .map(([title, ...items]) => ({ id: title, title, source: { name: 'Gousto' }, parts: [{ name: '', items: items.map(parseIngredient) }, { name: 'From your cupboard', items: [parseIngredient('salt')] }] }));
+const titles = recipes => recipes.map(({ title }) => title);
+
+test('finds recipes from the start of any word', () => {
+  assert.deepEqual(titles(search(book, 'pea')), ['Pea Risotto', 'Pad Thai', 'Veggie Pie']);
+  assert.deepEqual(titles(search(book, 'egg')), ['Pad Thai']); // not "veggie"
+  for (const typed of ['creme fr', 'CRÈME', 'peas risotto']) assert.deepEqual(titles(search(book, typed)), ['Pea Risotto'], typed);
+  for (const typed of ['potato', 'potatoe', 'potatoes', 'gousto thai']) assert.deepEqual(titles(search(book, typed)), ['Pad Thai'], typed);
+  assert.equal(search(book, '').length, 3);
+  assert.deepEqual(titles(using(book, 'Peas')), ['Pea Risotto', 'Veggie Pie']);
+});
+
+test('suggests categories, ingredients and recipes', () => {
+  assert.deepEqual(suggestions(book, 'pea').map(({ kind, name, count }) => [kind, name, count]), [['ingredient', 'peas', 2], ['ingredient', 'roasted peanuts', 1], ['recipe', 'Pea Risotto', undefined]]);
+  assert.deepEqual(suggestions(book, 'pie').map(({ kind }) => kind), ['category', 'recipe']);
+  for (const typed of ['', ' ', 'salt', 'xyz']) assert.deepEqual(suggestions(book, typed), [], typed); // nobody looks for salt
+});
+
+test('sorts the recipes', () => {
+  assert.deepEqual(titles(ordered(book, 'name')), ['Pad Thai', 'Pea Risotto', 'Veggie Pie']);
+  assert.deepEqual(titles(ordered(book, 'newest')), ['Veggie Pie', 'Pad Thai', 'Pea Risotto']);
+  assert.deepEqual(titles(ordered(book, 'favourites', ['Veggie Pie'])), ['Veggie Pie', 'Pad Thai', 'Pea Risotto']);
+  assert.deepEqual(titles(ordered(book, 'fewest')), ['Veggie Pie', 'Pea Risotto', 'Pad Thai']);
 });
 
 test('puts right what a photo of a card misreads', () => {

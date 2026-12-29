@@ -1,14 +1,17 @@
 // The app: one page, with a screen for each address after the #.
 
 import { h, icon, confirmBox } from './shared/dom.js';
-import { CUPBOARD_PART, formatAmount, ingredientKey, parseIngredient, scaled, shoppingList } from './shared/ingredients.js';
+import { CUPBOARD_PART, formatAmount, parseIngredient, scaled, shoppingList } from './shared/ingredients.js';
 import { AISLE_NAMES, aisle, byAisle } from './shared/aisles.js';
+import { CATEGORIES, categoriesIn, categoriesOf, guessed } from './shared/categories.js';
+import { ORDERS, ordered, search, suggestions, using } from './shared/find-recipes.js';
+import { suggestBox } from './shared/suggest-box.js';
 import { recipeFromText } from './shared/recipe-text.js';
 import { cropBox } from './shared/crop-box.js';
 import { cutOut, openPhoto, readPhoto, turned } from './shared/photo.js';
-import { backupText, recipesFromBackup } from './shared/backup.js';
+import { backupText, favouritesFromBackup, recipesFromBackup } from './shared/backup.js';
 import { canStayAwake, getSettings, setSetting, stayAwake } from './shared/settings.js';
-import { change, deleteAll, deleteRecipe, importRecipes, mealFor, meals, recipeById, removeMeal, saveRecipe, saved, setMeal } from './shared/store.js';
+import { change, deleteAll, deleteRecipe, importRecipes, isFavourite, mealFor, meals, recipeById, removeMeal, saveRecipe, saved, setFavourite, setMeal } from './shared/store.js';
 
 const main = document.querySelector('main');
 const NOT_SAVED = 'This couldn’t be saved. Your browser may be in private mode or out of space.';
@@ -19,7 +22,10 @@ const colour = recipe => SOURCES[recipe.source.name] ?? SOURCES.Other;
 
 let draft = null; // a recipe that's been read or is being edited, until it's saved
 let scanned = null; // the photo a draft was read from, { draft, photo }, to check it against
-let find = ''; // what's typed in the search on Choose recipes
+// On Choose recipes, kept while you look at a recipe and come back
+const ALL = { kind: 'all', name: '' };
+let showing = ALL; // the category: { kind: 'all' | 'favourites' | 'category', name }
+let find = { text: '', exact: false }; // the search; exact is an ingredient picked from the suggestions
 
 const go = hash => { location.hash = hash; };
 const people = recipe => mealFor(recipe.id)?.people ?? getSettings().people ?? recipe.serves ?? 2;
@@ -144,32 +150,72 @@ function shopRow(key, name, amount, sub, remove) {
 
 function chooseScreen() {
   const holder = h('div', { class: 'stack' });
+  const total = h('p', { class: 'list-count', role: 'status' });
+  const { order = 'name' } = getSettings();
+  const sort = h('select', { class: 'sort', 'aria-label': 'Sort', onchange: () => { setSetting('order', sort.value === 'name' ? undefined : sort.value); draw(); } },
+    Object.entries(ORDERS).map(([value, text]) => h('option', { value, selected: value === order }, text)));
+
   const draw = () => {
-    const words = ingredientKey(find).split(' ').filter(Boolean);
-    const found = saved().recipes
-      .filter(recipe => {
-        const text = ingredientKey([recipe.title, recipe.source.name, ...recipe.parts.flatMap(part => part.items.map(item => item.name))].join(' '));
-        return words.every(word => text.includes(word));
-      })
-      .sort((a, b) => a.title.localeCompare(b.title, 'en-GB', { sensitivity: 'base' }));
+    const { recipes, favourites } = saved();
+    const inCategory = recipes.filter(recipe => (showing.kind === 'favourites' ? isFavourite(recipe.id) : showing.kind === 'all' || categoriesOf(recipe).includes(showing.name)));
+    const found = ordered(find.exact ? using(inCategory, find.text) : search(inCategory, find.text), sort.value, favourites);
+    total.textContent = count(found.length);
     holder.replaceChildren(...found.map(chooseCard));
-    if (!found.length) holder.append(h('p', {}, find ? 'No recipes match.' : 'No recipes yet.'));
+    if (found.length) return;
+    const noFavourites = showing.kind === 'favourites' && !inCategory.length;
+    holder.append(h('p', {}, !recipes.length ? 'No recipes yet.' : noFavourites ? 'No favourites yet. Tap the star on a recipe to add it here.' : 'No recipes match.'));
+    if (find.text && showing.kind !== 'all') holder.append(h('button', { class: 'link-btn start', type: 'button', onclick: () => { showing = ALL; drawChips(); draw(); } }, 'Look in all recipes'));
   };
-  const input = h('input', {
-    class: 'text', type: 'search', 'aria-label': 'Search recipes and ingredients', placeholder: 'Recipe or ingredient', value: find,
-    autocomplete: 'off', hidden: !find, oninput: () => { find = input.value; draw(); },
+
+  const chips = h('div', { class: 'chips', role: 'radiogroup', 'aria-label': 'Category' });
+  const drawChips = () => {
+    const names = categoriesIn(saved().recipes);
+    if (showing.kind === 'category' && !names.includes(showing.name)) showing = ALL; // its last recipe has gone
+    const chip = (kind, name, text) => h('label', { class: 'chip' },
+      h('input', { type: 'radio', name: 'category', checked: showing.kind === kind && showing.name === name, onchange: () => { showing = { kind, name }; draw(); } }),
+      h('span', {}, kind === 'favourites' && icon('star'), text));
+    chips.replaceChildren(chip('all', '', 'All'), chip('favourites', '', 'Favourites'), ...names.map(name => chip('category', name, name)));
+    // Bring the chosen one into sight, once it's on the page
+    requestAnimationFrame(() => {
+      const chosen = chips.querySelector('input:checked')?.parentElement;
+      if (chosen) chips.scrollLeft = chosen.offsetLeft - chips.offsetLeft - 40;
+    });
+  };
+
+  const choose = suggestion => {
+    if (suggestion.kind === 'recipe') { go(`recipe/${suggestion.id}`); return; }
+    if (suggestion.kind === 'category') {
+      showing = { kind: 'category', name: suggestion.name };
+      find = { text: '', exact: false };
+    } else {
+      showing = ALL; // the number beside it counts every recipe
+      find = { text: suggestion.name, exact: true };
+    }
+    drawChips();
+    draw();
+    return find.text;
+  };
+  const box = suggestBox({
+    label: 'Search recipes and ingredients', placeholder: 'Recipe or ingredient', value: find.text,
+    suggest: text => suggestions(saved().recipes, text), choose, typed: text => { find = { text, exact: false }; draw(); },
   });
-  const button = h('button', {
-    class: 'square-btn', type: 'button', 'aria-label': 'Search', 'aria-expanded': String(Boolean(find)), onclick: () => {
-      input.hidden = !input.hidden;
-      button.setAttribute('aria-expanded', String(!input.hidden));
-      if (input.hidden) { find = input.value = ''; draw(); } else input.focus();
-    },
-  }, icon('search'));
+  drawChips();
   draw();
-  return [top('Choose recipes', '', button, addButton()), input, holder,
+  const some = saved().recipes.length > 0;
+  return [top('Choose recipes', '', addButton()), some && box, some && chips,
+    h('div', { class: 'stack' }, some && h('div', { class: 'list-head' }, total, sort), holder),
     h('div', { class: 'foot stuck' }, h('a', { class: 'btn btn-primary', href: '#' }, 'Done'))];
 }
+
+const starButton = recipe => {
+  const button = h('button', {
+    class: 'icon-btn star', type: 'button', 'aria-label': `Favourite ${recipe.title}`, 'aria-pressed': String(isFavourite(recipe.id)), onclick: () => {
+      setFavourite(recipe.id, !isFavourite(recipe.id));
+      button.setAttribute('aria-pressed', String(isFavourite(recipe.id)));
+    },
+  }, icon('star'));
+  return button;
+};
 
 function chooseCard(recipe) {
   const box = h('input', {
@@ -181,6 +227,7 @@ function chooseCard(recipe) {
   const card = h('div', { class: `card${box.checked ? ' chosen' : ''}`, style: { '--edge': colour(recipe) } },
     h('a', { class: 'card-main', href: `#recipe/${recipe.id}` },
       h('span', { class: 'card-title' }, recipe.title), h('span', { class: 'card-sub' }, recipe.source.name)),
+    starButton(recipe),
     h('label', { class: 'tick-area' }, box));
   return card;
 }
@@ -211,7 +258,7 @@ function recipeScreen(id) {
   name();
 
   const { url } = recipe.source;
-  return [top(recipe.title, 'choose'),
+  return [top(recipe.title, 'choose', starButton(recipe)),
     recipe.serves && h('fieldset', { class: 'choices' }, h('legend', { class: 'sr-only' }, 'How many people'),
       choices.map(n => h('label', {},
         h('input', {
@@ -381,8 +428,31 @@ function editScreen() {
   };
   const parts = h('div', { class: 'stack', style: { gap: '24px' } }, recipe.parts.map(partBox));
 
+  // Guessed from the name until one is ticked or unticked
+  let picked = recipe.categories ?? null;
+  const kinds = h('div', { class: 'chips wrap' });
+  const drawKinds = () => {
+    const chosen = picked ?? guessed(title.value);
+    kinds.replaceChildren(...[...new Set([...CATEGORIES, ...categoriesIn(saved().recipes), ...chosen])].map(name => h('label', { class: 'chip' },
+      h('input', { type: 'checkbox', value: name, checked: chosen.includes(name), onchange: () => { picked = [...kinds.querySelectorAll('input:checked')].map(box => box.value); } }),
+      h('span', {}, name))));
+  };
+  drawKinds();
+  title.addEventListener('input', () => { if (!picked) drawKinds(); });
+  const own = text('', { 'aria-label': 'Another category', placeholder: 'Another category', autocapitalize: 'sentences', maxlength: '40', enterkeyhint: 'done' });
+  const addKind = () => {
+    const name = own.value.trim();
+    if (!name) return;
+    const known = [...kinds.querySelectorAll('input')].find(box => box.value.toLowerCase() === name.toLowerCase())?.value ?? name;
+    picked = [...new Set([...(picked ?? guessed(title.value)), known])];
+    own.value = '';
+    drawKinds();
+  };
+  own.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); addKind(); } });
+
   const collect = () => ({
     ...recipe,
+    ...(picked && { categories: picked }),
     title: title.value.trim(),
     serves: Math.min(Math.max(Math.round(Number(serves.value)) || 0, 0), 50) || null,
     source: { ...recipe.source, name: form.querySelector('[name="source"]:checked').value },
@@ -397,6 +467,7 @@ function editScreen() {
     novalidate: true,
     onsubmit: event => {
       event.preventDefault();
+      addKind(); // typed, but Add wasn't tapped
       const done = collect();
       if (!done.title) { error.textContent = 'Give the recipe a name.'; title.focus(); return; }
       if (!done.parts.length) { error.textContent = 'Add at least one ingredient.'; return; }
@@ -410,6 +481,8 @@ function editScreen() {
   h('div', { class: 'field' }, h('span', { class: 'label', id: 'source-label' }, 'From'),
     h('div', { class: 'choices', role: 'radiogroup', 'aria-labelledby': 'source-label' }, Object.keys(SOURCES).map(name => h('label', {},
       h('input', { type: 'radio', name: 'source', value: name, checked: name === recipe.source.name }), h('span', {}, name))))),
+  h('div', { class: 'field', role: 'group', 'aria-labelledby': 'kinds-label' }, h('span', { class: 'label', id: 'kinds-label' }, 'Categories'), kinds,
+    h('div', { class: 'add-line' }, own, h('button', { class: 'btn', type: 'button', onclick: addKind }, 'Add'))),
   h('div', { class: 'field' }, h('label', { class: 'label', for: 'serves' }, 'For how many'), serves),
   h('div', { class: 'stack' }, label('Ingredients'),
     scanned?.draft === recipe && h('div', { class: 'scanned' },
@@ -434,20 +507,21 @@ function moveScreen() {
     class: 'sr-only', type: 'file', id: 'file', accept: '.json,.txt,application/json,text/plain', onchange: async () => {
       const [chosen] = file.files;
       if (!chosen) return;
-      const imported = recipesFromBackup(await chosen.text().catch(() => ''));
+      const text = await chosen.text().catch(() => '');
+      const imported = recipesFromBackup(text);
       file.value = ''; // so the same file can be chosen again
-      const counts = imported?.length ? importRecipes(imported) : null;
+      const counts = imported?.length ? importRecipes(imported, favouritesFromBackup(text)) : null;
       got.className = counts ? '' : 'error';
       if (!imported?.length) got.textContent = 'There are no recipes in that file. Choose the one you exported.';
       else if (!counts) got.textContent = NOT_SAVED;
-      else if (!counts.added && !counts.updated) got.textContent = 'You already have all of these.';
-      else got.textContent = [counts.added && `${count(counts.added)} added`, counts.updated && `${count(counts.updated)} updated`].filter(Boolean).join(', ') + '.';
+      else if (!counts.added && !counts.updated && !counts.starred) got.textContent = 'You already have all of these.';
+      else got.textContent = [counts.added && `${count(counts.added)} added`, counts.updated && `${count(counts.updated)} updated`, counts.starred && `${counts.starred} ${counts.starred === 1 ? 'favourite' : 'favourites'} added`].filter(Boolean).join(', ') + '.';
     },
   });
   return [top('Export or import', ''),
     recipes.length > 0 && h('section', { class: 'stack' }, h('h2', {}, 'Export'),
       h('p', {}, `Makes one file of your ${count(recipes.length)}. Send it to your other phone, or keep it as a backup.`),
-      h('button', { class: 'btn btn-primary', type: 'button', onclick: async () => { sent.textContent = await sendFile(backupText(saved().recipes)); } }, 'Export recipes'), sent),
+      h('button', { class: 'btn btn-primary', type: 'button', onclick: async () => { sent.textContent = await sendFile(backupText(saved().recipes, saved().favourites)); } }, 'Export recipes'), sent),
     h('section', { class: 'stack' }, h('h2', {}, 'Import'),
       h('p', {}, 'On the other phone, open this page from the menu and choose the file. It adds to the recipes there and removes none.'),
       file, h('label', { class: 'btn', for: 'file' }, 'Choose file'), got)];
