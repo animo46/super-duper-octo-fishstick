@@ -11,6 +11,7 @@ const KINDS = [
   ['Soups and stews', 'soup|stew|broth|ramen|laksa|tagine|goulash|ragu|ragù'],
   ['Rice and noodles', 'rice|risotto|noodles?|pad thai|stir[- ]fry|paella|bowl|couscous'],
   ['Brunch', 'brunch|breakfast|pancakes?|omelette|frittata|shakshuka'],
+  ['Children’s food', 'kids?|children|childrens|toddlers?'],
 ].map(([name, words]) => [name, new RegExp(`(^|[^\\p{L}])(${words})([^\\p{L}]|$)`, 'iu')]);
 
 export const CATEGORIES = KINDS.map(([name]) => name);
