@@ -6,6 +6,7 @@ import { AISLE_NAMES, aisle, byAisle } from './shared/aisles.js';
 import { CATEGORIES, categoriesIn, categoriesOf, guessed } from './shared/categories.js';
 import { ORDERS, ordered, search, suggestions, using } from './shared/find-recipes.js';
 import { suggestBox } from './shared/suggest-box.js';
+import { keepInView } from './shared/keep-in-view.js';
 import { batches, stillToBuy } from './shared/shop-text.js';
 import { recipeFromText } from './shared/recipe-text.js';
 import { cropBox } from './shared/crop-box.js';
@@ -469,21 +470,42 @@ function editScreen() {
   const serves = text(String(recipe.serves ?? ''), { id: 'serves', inputmode: 'numeric', style: { width: '6rem' } });
   const error = h('p', { class: 'error', role: 'alert' });
 
+  const NO_ITEM = { name: '', amount: null, unit: '' };
+  // Enter, or Next on the phone's keyboard, moves on instead of saving the recipe
+  const onEnter = (input, then) => input.addEventListener('keydown', event => {
+    if (event.key !== 'Enter' || event.isComposing) return;
+    event.preventDefault();
+    then();
+  });
   const itemRow = item => {
-    const row = h('div', { class: 'item' },
-      text([item.name, item.note].filter(Boolean).join(', '), { 'aria-label': 'Ingredient', placeholder: 'Ingredient', autocapitalize: 'sentences' }),
-      text(formatAmount(item), { 'aria-label': 'Amount', placeholder: 'Amount', autocapitalize: 'none' }),
+    const name = text([item.name, item.note].filter(Boolean).join(', '), { 'aria-label': 'Ingredient', placeholder: 'Ingredient', autocapitalize: 'sentences', enterkeyhint: 'next' });
+    const amount = text(formatAmount(item), { 'aria-label': 'Amount', placeholder: 'Amount', autocapitalize: 'none', enterkeyhint: 'next' });
+    const row = h('div', { class: 'item' }, name, amount,
       h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Remove ingredient', onclick: () => row.remove() }, icon('close')));
+    onEnter(name, () => amount.focus());
+    // From the amount, on to a new ingredient under this one (or the empty one already there)
+    onEnter(amount, () => {
+      if (!name.value.trim()) { name.focus(); return; }
+      const next = row.nextElementSibling;
+      if (next && !next.querySelector('input').value.trim()) { next.querySelector('input').focus(); return; }
+      const fresh = itemRow(NO_ITEM);
+      row.after(fresh);
+      fresh.querySelector('input').focus();
+    });
     return row;
   };
   const partBox = part => {
-    const name = text(part.name, { 'aria-label': 'Part of the dish', placeholder: 'Part, such as the sauce', autocapitalize: 'sentences' });
+    const name = text(part.name, { 'aria-label': 'Part of the dish', placeholder: 'Part, such as the sauce', autocapitalize: 'sentences', enterkeyhint: 'next' });
     const cupboard = part.name === CUPBOARD_PART;
-    const items = h('div', { class: 'stack', style: { gap: '8px' } }, (part.items.length || cupboard ? part.items : [{ name: '', amount: null, unit: '' }]).map(itemRow));
+    const items = h('div', { class: 'stack', style: { gap: '8px' } }, (part.items.length || cupboard ? part.items : [NO_ITEM]).map(itemRow));
+    onEnter(name, () => {
+      if (!items.firstElementChild) items.append(itemRow(NO_ITEM));
+      items.querySelector('input').focus();
+    });
     // Tap the usual basics in, instead of typing them
     const quick = cupboard && h('div', { class: 'chips wrap', role: 'group', 'aria-label': 'Add a basic' }, usualBasics().map(basic => h('button', {
       class: 'chip', type: 'button', onclick: event => {
-        const row = itemRow({ name: basic, amount: null, unit: '' });
+        const row = itemRow({ ...NO_ITEM, name: basic });
         const empty = [...items.children].find(r => !r.querySelector('input').value.trim());
         empty ? empty.replaceWith(row) : items.append(row);
         event.currentTarget.remove();
@@ -493,7 +515,7 @@ function editScreen() {
     return h('section', { class: 'stack part', style: { gap: '8px' } }, name, items, quick,
       h('button', {
         class: 'link-btn', type: 'button', style: { 'align-self': 'flex-start', 'margin-left': '-8px' }, onclick: () => {
-          items.append(itemRow({ name: '', amount: null, unit: '' }));
+          items.append(itemRow(NO_ITEM));
           items.lastChild.querySelector('input').focus();
         },
       }, 'Add ingredient'));
@@ -549,6 +571,7 @@ function editScreen() {
 
   const form = h('form', {
     novalidate: true,
+    'data-keep-in-view': '',
     onsubmit: event => {
       event.preventDefault();
       addKind(); // typed, but Add wasn't tapped
@@ -576,9 +599,22 @@ function editScreen() {
     h('div', { class: 'two' },
       h('button', { class: 'btn', type: 'button', onclick: () => { const box = partBox({ name: '', items: [] }); parts.append(box); box.querySelector('input').focus(); } }, 'Add a part'),
       addCupboard)),
-  h('div', { class: 'foot' }, error, h('button', { class: 'btn btn-primary' }, 'Save recipe')));
+  h('div', { class: 'foot' }, error, h('button', { class: 'btn btn-primary' }, 'Save recipe'),
+    h('button', { class: 'btn', type: 'button', onclick: () => cancel() }, recipe.id ? 'Cancel changes' : 'Cancel')));
 
-  return [top(recipe.id ? 'Edit recipe' : recipe.parts[0].items.length ? 'Check it' : 'Type it in', recipe.id ? `recipe/${recipe.id}` : 'add'), form];
+  // Leave without saving, the back arrow too. Asks first if anything has changed
+  const back = recipe.id ? `recipe/${recipe.id}` : 'add';
+  const before = JSON.stringify(collect());
+  const cancel = async () => {
+    if (JSON.stringify(collect()) !== before
+      && !await confirmBox(recipe.id ? 'Lose the changes you’ve made to this recipe?' : 'Lose this recipe?', recipe.id ? 'Lose changes' : 'Lose it', 'Keep editing')) return;
+    draft = scanned = null;
+    location.replace(`#${back}`);
+  };
+  const header = top(recipe.id ? 'Edit recipe' : recipe.parts[0].items.length ? 'Check it' : 'Type it in', back);
+  header.querySelector('a').addEventListener('click', event => { event.preventDefault(); cancel(); });
+
+  return [header, form];
 }
 
 const BASICS = ['Olive oil', 'Salt', 'Pepper', 'Sugar', 'Butter', 'Vegetable oil', 'Plain flour', 'Honey'];
@@ -711,4 +747,5 @@ window.addEventListener('hashchange', () => {
 window.addEventListener('recipes:changed', () => { if (!/^#(edit|scan|text|paste)/.test(location.hash)) show(); });
 
 show();
+keepInView();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {}); // it still works online without
