@@ -7,7 +7,7 @@ import { CATEGORIES, categoriesIn, categoriesOf, guessed } from './shared/catego
 import { ORDERS, ordered, search, suggestions, using } from './shared/find-recipes.js';
 import { suggestBox } from './shared/suggest-box.js';
 import { keepInView } from './shared/keep-in-view.js';
-import { batches, stillToBuy } from './shared/shop-text.js';
+import { LIST_SEARCH, batches, stillToBuy } from './shared/shop-text.js';
 import { recipeFromText } from './shared/recipe-text.js';
 import { cropBox } from './shared/crop-box.js';
 import { cutOut, openPhoto, readPhoto, turned } from './shared/photo.js';
@@ -130,7 +130,7 @@ function cupboardList(basics, extras) {
     })));
 }
 
-/** A button that copies what's still to buy, to paste into Sainsbury's. Long lists go in batches it can take. */
+/** A button that copies what's still to buy, and a link to Sainsbury's list search to paste it into. Long lists go in batches it can take. */
 function shopCopy(list, extras) {
   let next = 0; // the batch the button copies next
   const said = h('p', { role: 'status' });
@@ -145,13 +145,15 @@ function shopCopy(list, extras) {
       if (!await copyText(text)) { said.className = 'error'; said.textContent = 'This browser wouldn’t copy it.'; return; }
       const items = `${lines} ${lines === 1 ? 'item' : 'items'}`;
       said.textContent = parts.length === 1
-        ? `Copied ${items}, one per line. In Sainsbury’s, paste them into the search for several items, or into a SmartList.`
-        : `Copied ${items} (part ${next + 1} of ${parts.length}: Sainsbury’s takes 60 at a time). ${next + 1 < parts.length ? 'Paste them, then come back for the rest.' : 'That’s the last of them.'}`;
+        ? `Copied ${items}. Open Sainsbury’s list search, paste them into the box and tap Find Products.`
+        : `Copied ${items} (part ${next + 1} of ${parts.length}: Sainsbury’s takes 60 at a time). Paste them into Sainsbury’s list search${next + 1 < parts.length ? ', then come back for the rest.' : '. That’s the last of them.'}`;
       next++;
       button.lastChild.textContent = next < parts.length ? `Copy the next ${parts[next].split('\n').length}` : 'Copy for Sainsbury’s';
     },
   }, icon('copy'), h('span', {}, 'Copy for Sainsbury’s'));
-  return h('div', { class: 'stack', style: { 'margin-top': '20px' } }, button, said);
+  // The website's list search, not the app's SmartLists: those won't take a pasted list
+  const open = h('a', { class: 'btn', href: LIST_SEARCH, target: '_blank', rel: 'noopener' }, 'Open Sainsbury’s list search', icon('arrow'));
+  return h('div', { class: 'stack', style: { 'margin-top': '20px' } }, button, open, said);
 }
 
 /** Puts text on the clipboard. False if the browser wouldn't. */
