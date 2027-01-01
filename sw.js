@@ -28,6 +28,7 @@ const SHELL = [
   'js/shared/find-recipes.js',
   'js/shared/icons.js',
   'js/shared/ingredients.js',
+  'js/shared/keep-in-view.js',
   'js/shared/photo.js',
   'js/shared/recipe-text.js',
   'js/shared/settings.js',
