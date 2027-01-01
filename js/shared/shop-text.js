@@ -4,6 +4,10 @@
 /** Sainsbury's multi-product search takes this many lines at a time. */
 export const MOST = 60;
 
+/** Sainsbury's website page "Search a list of items": a box that takes one item per line, then Find Products.
+ * Its SmartLists (in the app) only take a photo, a spoken list or a short AI search, so a pasted list doesn't work there. */
+export const LIST_SEARCH = 'https://www.sainsburys.co.uk/shop/ShoppingListDisplay?catalogId=10241&action=ShoppingListDisplay&langId=44&storeId=10151';
+
 /** What's still to buy: the list's and the extras' names that aren't ticked, once each, in the list's order. */
 export function stillToBuy(list, extras, ticked) {
   const names = [
