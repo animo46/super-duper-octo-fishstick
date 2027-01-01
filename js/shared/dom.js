@@ -20,13 +20,13 @@ export function icon(name) {
 }
 
 /** A question with two answers. Resolves true if they go ahead. */
-export function confirmBox(question, yes) {
+export function confirmBox(question, yes, no = 'Cancel') {
   return new Promise(done => {
     const dialog = h('dialog', { 'aria-labelledby': 'question' },
       h('form', { method: 'dialog' },
         h('h2', { id: 'question' }, question),
         h('div', { class: 'dialog-actions' },
-          h('button', { class: 'btn', value: '' }, 'Cancel'),
+          h('button', { class: 'btn', value: '' }, no),
           h('button', { class: 'btn btn-danger', value: 'yes' }, yes))));
     dialog.addEventListener('close', () => { dialog.remove(); done(dialog.returnValue === 'yes'); });
     document.body.append(dialog); // outside main, whose contents are hidden behind it
